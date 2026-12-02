@@ -1,0 +1,33 @@
+name: Verificar Windows, macOS e Linux
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verificar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Preparar Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\scripts\iniciar.ps1 -SoPreparar
+      - name: Preparar macOS
+        if: runner.os == 'macOS'
+        run: |
+          bash iniciar-macos.sh --so-preparar
+          if brew list --versions node@24 >/dev/null 2>&1; then
+            echo "$(brew --prefix node@24)/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Preparar Linux
+        if: runner.os == 'Linux'
+        run: |
+          bash iniciar-linux.sh --so-preparar
+          echo "$PWD/.ferramentas/node/bin" >> "$GITHUB_PATH"
+          echo "$PWD/.ferramentas/ffmpeg/bin" >> "$GITHUB_PATH"
+      - name: Conferir tipos e testes
+        run: npm run check

@@ -1,0 +1,17 @@
+Criador de Figurinhas do Pilas
+Criado por JOSÉ PILAS.
+
+Este projeto utiliza trechos de conversão de mídia e de integração com WhatsApp
+do projeto whatsapp-figurinhas-com-som, de Gabriel Fonseca Silva:
+https://github.com/coelhobugado/whatsapp-figurinhas-com-som
+
+O projeto e as contribuicoes de JOSE PILAS sao distribuidos sob a Mozilla Public
+License 2.0, disponivel em LICENSE.
+
+Os trechos de origem foram disponibilizados sob a licenca MIT. O aviso original
+e o texto MIT foram preservados em LICENSES/upstream-MIT.txt. Isso inclui partes
+de src/convert.ts, src/ffmpeg.ts, src/webp.ts, src/sound-sticker.ts,
+src/wa-version.ts e testes derivados. Seus avisos continuam aplicaveis aos trechos
+de origem; as contribuicoes deste projeto seguem a MPL 2.0.
+
+As dependências distribuídas pelo npm mantêm suas próprias licenças.
