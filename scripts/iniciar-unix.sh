@@ -63,6 +63,9 @@ install_linux_ffmpeg() {
 }
 OS="$(uname -s)"
 if [ "$OS" = Darwin ]; then
+  for ffmpeg_path in /opt/homebrew/opt/ffmpeg-full/bin /usr/local/opt/ffmpeg-full/bin; do
+    if [ -x "$ffmpeg_path/ffmpeg" ]; then export PATH="$ffmpeg_path:$PATH"; break; fi
+  done
   for node_path in /opt/homebrew/opt/node@24/bin /usr/local/opt/node@24/bin; do
     if [ -x "$node_path/node" ]; then export PATH="$node_path:$PATH"; break; fi
   done
@@ -80,7 +83,11 @@ if [ "$OS" = Darwin ]; then
     fi
     command -v brew >/dev/null 2>&1 || fail 'A instalacao do Homebrew nao terminou.'
     if ! node_ok; then brew install node@24; export PATH="$(brew --prefix node@24)/bin:$PATH"; fi
-    if ! ffmpeg_ok; then brew install ffmpeg; brew upgrade ffmpeg; fi
+    if ! ffmpeg_ok; then
+      brew install ffmpeg-full
+      brew upgrade ffmpeg-full
+      export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"
+    fi
   fi
 elif [ "$OS" = Linux ]; then
   if ! command -v curl >/dev/null 2>&1; then linux_packages curl; fi
@@ -95,6 +102,10 @@ fi
 node_ok || fail 'Node.js/npm indisponivel ou antigo. O pacote local Linux exige glibc compativel.'
 ffmpeg_ok || fail 'FFmpeg/ffprobe sem os encoders e leitor WebP animado necessarios.'
 export FFMPEG_PATH="$(command -v ffmpeg)" FFPROBE_PATH="$(command -v ffprobe)"
+if [ -n "${GITHUB_PATH:-}" ]; then
+  dirname "$(command -v node)" >> "$GITHUB_PATH"
+  dirname "$FFMPEG_PATH" >> "$GITHUB_PATH"
+fi
 [ -e .env ] || cp .env.example .env
 LOCK_HASH="$(hash_file package-lock.json)"
 OLD_HASH=''

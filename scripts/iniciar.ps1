@@ -5,15 +5,28 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $toolRoot = Join-Path $projectRoot '.ferramentas'
 function Refresh-ToolsPath {
-  $folders = @((Join-Path $env:ProgramFiles 'nodejs'))
+  $folders = @()
+  if (Test-Node) { $folders += Split-Path (Get-Command node.exe).Source }
+  if (Test-Path -LiteralPath $toolRoot) {
+    $folders += @(Get-ChildItem -LiteralPath $toolRoot -Filter node.exe -Recurse -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty DirectoryName)
+    $folders += @(Get-ChildItem -LiteralPath $toolRoot -Filter ffmpeg.exe -Recurse -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty DirectoryName)
+  }
+  $folders += Join-Path $env:ProgramFiles 'nodejs'
   $packages = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
-  foreach ($root in @($packages, $toolRoot)) {
+  foreach ($root in @($packages)) {
     if (Test-Path -LiteralPath $root) {
       $folders += @(Get-ChildItem -LiteralPath $root -Filter node.exe -Recurse -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty DirectoryName)
       $folders += @(Get-ChildItem -LiteralPath $root -Filter ffmpeg.exe -Recurse -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty DirectoryName)
     }
   }
-  $env:PATH = (($folders + @($env:PATH, [Environment]::GetEnvironmentVariable('Path','User'), [Environment]::GetEnvironmentVariable('Path','Machine'))) | Where-Object { $_ }) -join ';'
+  # O cmd.exe usado pelos scripts npm ignora PATHs maiores que seu limite.
+  # Nao duplicar os PATHs de maquina/usuario a cada instalacao.
+  $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+  $clean = @()
+  foreach ($part in ($folders + @($env:PATH -split ';'))) {
+    if ($part -and $seen.Add($part.Trim().TrimEnd('\'))) { $clean += $part.Trim() }
+  }
+  $env:PATH = $clean -join ';'
 }
 function Test-Node {
   if (-not (Get-Command node.exe -ErrorAction SilentlyContinue) -or -not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { return $false }
@@ -97,7 +110,7 @@ try {
   if (-not $installed -or $previousHash -ne $lockHash) {
     Write-Host 'Preparando as dependencias do criador...'
     & npm.cmd ci --no-audit --no-fund
-    if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar dependencias. Confira a internet e tente novamente.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar dependencias. Feche outras janelas do criador, confira a internet e tente novamente.' }
   }
   [IO.File]::WriteAllText($marker, $lockHash)
   Write-Host 'Node.js, npm, FFmpeg e ffprobe verificados.'

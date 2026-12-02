@@ -71,7 +71,7 @@ Abra **`ABRIR-CRIADOR-DE-FIGURINHAS.command`**, ou execute:
 bash iniciar-macos.sh
 ```
 
-O inicializador usa o Homebrew para instalar Node.js LTS e FFmpeg quando faltarem.
+O inicializador usa o Homebrew para instalar Node.js LTS e `ffmpeg-full` quando faltarem.
 Se o Homebrew ainda não estiver instalado, inicia o instalador oficial. O macOS
 pode pedir sua senha ou a instalação das ferramentas de desenvolvimento.
 Se o arquivo `.command` não tiver permissão de execução após baixar o ZIP, use
