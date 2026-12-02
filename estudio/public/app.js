@@ -52,6 +52,8 @@ const formatMs = (ms) => {
   const total = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 };
+const frameRateLabel = (item) => item.frames > 1 && item.durationMs > 0
+  ? `~${(item.frames * 1000 / item.durationMs).toFixed(1).replace('.', ',')} fps` : '';
 const formatTime = (seconds) => {
   const total = Math.max(0, seconds);
   const minutes = Math.floor(total / 60);
@@ -223,7 +225,7 @@ function cardTemplate(item) {
     </div>
     <div class="sticker-card-body">
       <span class="sticker-name">${esc(item.title)}</span>
-      <span class="sticker-meta">${formatDate(item.createdAt)} · ${formatBytes(item.bytes)}${item.hasAudio ? '' : ' · sem som'}</span>
+      <span class="sticker-meta">${formatDate(item.createdAt)} · ${formatBytes(item.bytes)}${frameRateLabel(item) ? ` · ${frameRateLabel(item)}` : ''}${item.hasAudio ? '' : ' · sem som'}</span>
     </div>
   </article>`;
 }
@@ -428,7 +430,7 @@ function openPreview(item) {
   el.modalImage.src = item.webpUrl;
   el.modalImage.alt = item.title;
   el.modalTitle.textContent = item.title;
-  el.modalMeta.textContent = `${formatMs(item.durationMs)} · ${formatBytes(item.bytes)} · ${item.hasAudio ? 'com som' : 'sem som'}${item.packName ? ` · Nome: ${item.packName}` : ''}${item.publisher ? ` · Autor: ${item.publisher}` : ''}`;
+  el.modalMeta.textContent = `${formatMs(item.durationMs)} · ${formatBytes(item.bytes)}${frameRateLabel(item) ? ` · ${item.frames} quadros · ${frameRateLabel(item)} em média` : ''} · ${item.hasAudio ? 'com som' : 'sem som'}${item.packName ? ` · Nome: ${item.packName}` : ''}${item.publisher ? ` · Autor: ${item.publisher}` : ''}`;
   if (item.hasAudio && item.oggUrl) {
     el.modalAudio.src = item.oggUrl;
     el.modalAudio.hidden = false;
@@ -823,7 +825,7 @@ async function createSticker() {
   el.resetBtn.disabled = true;
   el.createError.classList.add('hidden');
   el.createProgress.classList.remove('hidden');
-  el.progressText.textContent = 'Criando a figurinha e ajustando a compressão…';
+  el.progressText.textContent = 'Buscando a compressão mínima para preservar a fluidez…';
   clearInterval(state.progressTimer);
 
   const controller = new AbortController();
@@ -847,7 +849,7 @@ async function createSticker() {
     }
     el.video.pause();
     if (result.warning) toast(result.warning, 'info', 6000);
-    else toast('Figurinha criada! Já deixei ela selecionada.', 'success', 4500);
+    else toast(`Figurinha criada com ${result.item?.frames ?? 0} quadros! Já deixei ela selecionada.`, 'success', 4500);
     if (result.compression?.recovery) {
       toast('Usei uma compressão mais forte, conferindo cores e estrutura nas amostras. Veja e ouça a prévia antes de enviar.', 'info', 7000);
     } else if (result.compression?.attempts > 1) {

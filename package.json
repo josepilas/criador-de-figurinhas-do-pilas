@@ -1,6 +1,6 @@
 {
   "name": "criador-de-figurinhas-do-pilas",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Crie figurinhas animadas com som, personalize o nome e o autor e envie para você mesmo ou para um grupo do WhatsApp.",

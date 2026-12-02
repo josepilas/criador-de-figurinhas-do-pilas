@@ -42,6 +42,14 @@ A criação funciona mesmo com o WhatsApp desconectado.
 
 ## Começar a usar
 
+### Baixar a versão do seu sistema
+
+Na seção [Releases](https://github.com/josepilas/criador-de-figurinhas-do-pilas/releases),
+baixe o ZIP de **Windows**, **macOS** ou **Linux** e extraia a pasta inteira antes
+de abrir o inicializador indicado abaixo. Os ZIPs incluem o aplicativo e seu
+inicializador; as ferramentas e dependências são preparadas na primeira abertura.
+O arquivo `SHA256SUMS.txt` permite conferir a integridade dos downloads.
+
 ### Requisitos
 
 - **Node.js 22.12 ou mais novo** — [baixar a versão LTS](https://nodejs.org).
@@ -151,11 +159,20 @@ escolher a compressão. Depois gera a figurinha e confere o tamanho real do WebP
 incluindo o nome e o autor. Isso evita converter o vídeo inteiro várias vezes
 só para descobrir qual ajuste cabe.
 
-Ele ajusta a qualidade, os detalhes e a fluidez quando necessário. Se os perfis
-iniciais não couberem, compara alternativas de compressão mais forte nas amostras:
-estrutura da imagem, semelhança das cores e preservação da saturação. Assim, não
-recusa um trecho só porque precisou baixar de 256 px de detalhes, 6 quadros/s ou
-qualidade WebP 30.
+O objetivo é **comprimir só o necessário e preservar a fluidez**. A busca começa
+nos quadros por segundo da fonte, até 60 fps, e explora detalhes e qualidade nesse
+ritmo. Só reduz os FPS quando as alternativas com mais quadros não cabem com as
+verificações visuais aprovadas. Vídeos com poucos FPS não recebem quadros duplicados.
+
+O compressor compara estrutura, cores e saturação das amostras, incluindo uma
+análise de detalhes em 256 px. Confirma o tamanho do arquivo completo e tenta
+recuperar qualidade quando sobra espaço, mantendo nome e autor no limite de 1 MB.
+As amostras orientam a busca; o arquivo real decide se o resultado cabe.
+
+A biblioteca mostra os FPS médios; a prévia também informa a quantidade de quadros. O WebP
+pode juntar quadros iguais e aumentar sua duração, preservando o ritmo sem guardar
+repetições idênticas; por isso a média de quadros únicos pode ser menor que os FPS
+da fonte.
 
 A análise é uma aproximação visual e não garante que todo texto pequeno continue
 legível. Quando for preciso comprimir mais, o criador avisa: veja e ouça a prévia

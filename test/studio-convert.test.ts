@@ -20,7 +20,7 @@ test('editor aceita arquivo acima de 16 MB sem carregar a origem inteira e prese
     });
     assert.ok(result.sticker.length <= MAX_SOUND_BYTES);
     assert.ok(result.audio);
-    assert.deepEqual(result.compression, { attempts: 1, quality: 80, fps: 15, detail: 512 });
+    assert.deepEqual(result.compression, { attempts: 1, quality: 100, fps: 24, detail: 512 });
     const webp = inspectWebp(result.sticker);
     assert.equal(webp.width, 512);
     assert.equal(webp.height, 512);

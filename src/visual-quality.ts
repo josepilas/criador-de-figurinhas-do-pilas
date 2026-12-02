@@ -3,15 +3,14 @@ import { ffmpeg, probe, ToolError } from './ffmpeg.js';
 
 /**
  * Limites de uma comparação perceptual pequena, não uma garantia de legibilidade.
- * A redução para 128 px ignora parte do grão que pode ser removido sem prejudicar
- * o assunto. Cores e estrutura são avaliadas separadamente para não aceitar um
+ * A análise em 128 px avalia o assunto sem dar peso excessivo ao grão; a de
+ * 256 px também confere detalhes. Cores e estrutura são avaliadas separadamente para não aceitar um
  * vídeo sem cor só porque os contornos continuam parecidos.
  */
 export const MIN_VISUAL_STRUCTURE = 0.80;
 export const MIN_VISUAL_COLOR = 0.85;
 export const MIN_SATURATION_RETENTION = 0.70;
 const COLORFUL_REFERENCE = 8;
-const ANALYSIS_SIZE = 128;
 
 export type VisualQuality = {
   structure: number;
@@ -28,14 +27,14 @@ const bounded = (value: number): number => Math.max(0, Math.min(1, value));
  * do candidato: a pontuação deve refletir o conteúdo, não o espaço vazio.
  * Falhas do FFmpeg/decoder são propagadas para o chamador decidir o tratamento.
  */
-export async function measureVisualQuality(referencePath: string, candidatePath: string, fps: number): Promise<VisualQuality> {
+export async function measureVisualQuality(referencePath: string, candidatePath: string, fps: number, analysisSize: 128 | 256 = 128): Promise<VisualQuality> {
   if (!Number.isFinite(fps) || fps <= 0 || fps > 60) throw new ToolError('Taxa de quadros inválida para comparar a qualidade.');
   const reference = await probe(referencePath);
   const width = reference.width ?? 0, height = reference.height ?? 0;
   if (!reference.hasVideo || width < 2 || height < 2 || width > 512 || height > 512)
     throw new ToolError('A amostra de referência precisa estar enquadrada em até 512×512.');
 
-  const ratio = ANALYSIS_SIZE / Math.max(width, height);
+  const ratio = analysisSize / Math.max(width, height);
   const analysisWidth = Math.max(2, Math.round(width * ratio / 2) * 2);
   const analysisHeight = Math.max(2, Math.round(height * ratio / 2) * 2);
   const normalize = `fps=${fps},setpts=PTS-STARTPTS,scale=${analysisWidth}:${analysisHeight}:flags=area,setsar=1,format=yuv444p`;
