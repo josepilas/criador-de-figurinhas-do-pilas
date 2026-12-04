@@ -31,6 +31,20 @@ const el = {
   modal: $('#modal'), modalClose: $('#modalClose'), modalImage: $('#modalImage'), modalTitle: $('#modalTitle'),
   modalMeta: $('#modalMeta'), modalAudio: $('#modalAudio'), modalSelectBtn: $('#modalSelectBtn'),
   modalSendBtn: $('#modalSendBtn'), modalDeleteBtn: $('#modalDeleteBtn'), toasts: $('#toasts'),
+  creationTabs: $('#creationTabs'), videoMode: $('#videoMode'), pairMode: $('#pairMode'),
+  advancedPanel: $('#advancedPanel'), advancedReset: $('#advancedReset'), advancedMode: $('#advancedMode'), advancedPriority: $('#advancedPriority'),
+  advancedMaxBytes: $('#advancedMaxBytes'), advancedInputWidth: $('#advancedInputWidth'), advancedInputHeight: $('#advancedInputHeight'),
+  advancedOutputWidth: $('#advancedOutputWidth'), advancedOutputHeight: $('#advancedOutputHeight'), advancedFps: $('#advancedFps'),
+  advancedQuality: $('#advancedQuality'), advancedMinQuality: $('#advancedMinQuality'), advancedEffort: $('#advancedEffort'),
+  advancedAutoFit: $('#advancedAutoFit'), advancedAutoFitRow: $('#advancedAutoFitRow'), advancedModeHint: $('#advancedModeHint'),
+  advancedAudioBitrate: $('#advancedAudioBitrate'), advancedAudioChannels: $('#advancedAudioChannels'), advancedAudioVolume: $('#advancedAudioVolume'),
+  pairWebpInput: $('#pairWebpInput'), pairAudioInput: $('#pairAudioInput'), pairImage: $('#pairImage'), pairImageWrap: $('#pairImageWrap'),
+  pairAudio: $('#pairAudio'), pairWebpInfo: $('#pairWebpInfo'), pairAudioInfo: $('#pairAudioInfo'), pairDurationHint: $('#pairDurationHint'),
+  pairName: $('#pairName'), pairPreserveMetadata: $('#pairPreserveMetadata'), pairPackName: $('#pairPackName'), pairPublisher: $('#pairPublisher'),
+  pairCreateBtn: $('#pairCreateBtn'), pairProgress: $('#pairProgress'), pairProgressText: $('#pairProgressText'), pairError: $('#pairError'),
+  activityLog: $('#activityLog'), activityLogCount: $('#activityLogCount'), activityLogFollow: $('#activityLogFollow'),
+  activityLogCopy: $('#activityLogCopy'), activityLogClear: $('#activityLogClear'), activityLogStatus: $('#activityLogStatus'),
+  activityLogList: $('#activityLogList'), activityLogEmpty: $('#activityLogEmpty'),
 };
 
 const state = {
@@ -42,6 +56,10 @@ const state = {
   clip: { start: 0, end: 0 }, crop: { left: 0, top: 0, side: 1 }, fit: 'cortar',
   previewItem: null, progressTimer: null, autoBusy: false,
   metadataEdited: { packName: false, publisher: false },
+  creationMode: 'video',
+  pair: { webp: null, audio: null, webpUrl: '', audioUrl: '', uploads: {}, uploadProgress: {},
+    metadataEdited: { packName: false, publisher: false }, audioDuration: 0, width: 0, height: 0 },
+  logs: { entries: [], clientEntries: [], ids: new Set(), cursor: 0, version: 0, timer: null, controller: null, busy: false, clientId: 0 },
 };
 
 // ------------------------------------------------------------------ utilidades
@@ -92,21 +110,148 @@ async function api(path, options = {}) {
   try { response = await fetch(path, opts); }
   catch (error) {
     if (error?.name === 'AbortError') throw error;
-    throw new Error('Não consegui falar com o Criador de Figurinhas. A janela dele ainda está aberta?');
+    const message = 'Não consegui falar com o Criador de Figurinhas. A janela dele ainda está aberta?';
+    if (!path.startsWith('/api/logs')) clientLog('error', message, {request:path});
+    throw new Error(message);
   }
   let data = null;
   try { data = await response.json(); } catch { /* resposta sem JSON */ }
-  if (!response.ok) throw new Error(data?.error || `O programa respondeu com erro ${response.status}.`);
+  if (!response.ok) {
+    const message = data?.error || `O programa respondeu com erro ${response.status}.`;
+    if (!path.startsWith('/api/logs')) clientLog('error', message, {request:path,status:response.status});
+    throw new Error(message);
+  }
   return data;
 }
 
 const findItem = (id) => state.library.find(item => item.id === id);
+
+// ------------------------------------------------------------------ log retrátil
+const logCategories = {conversion:'Conversão',connection:'Conexão',import:'Importação',upload:'Upload',system:'Sistema',send:'Envio'};
+const logLevels = {debug:'detalhe',info:'info',warn:'aviso',error:'erro'};
+function logTime(at) {
+  const date = new Date(at);
+  return Number.isNaN(date.getTime()) ? String(at || '') : date.toLocaleTimeString('pt-BR', {hour12:false});
+}
+function logDetails(details) {
+  if (details === undefined || details === null) return '';
+  if (typeof details === 'string') return details;
+  try { return JSON.stringify(details); } catch { return String(details); }
+}
+function appendLogEntries(entries) {
+  let added = 0;
+  const fragment = document.createDocumentFragment();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') continue;
+    const key = `${entry.client ? 'client' : 'server'}:${entry.id}`;
+    if (state.logs.ids.has(key)) continue;
+    state.logs.ids.add(key);
+    const safe = { ...entry, key };
+    state.logs.entries.push(safe);
+    const row = document.createElement('div');
+    row.className = `activity-log-entry log-${['debug','info','warn','error'].includes(entry.level) ? entry.level : 'info'}`;
+    const head = document.createElement('div'); head.className = 'log-entry-head';
+    for (const [className, text] of [['log-time',logTime(entry.at)],['log-category',logCategories[entry.category] || String(entry.category || 'Sistema')],['log-level',logLevels[entry.level] || 'info']]) {
+      const span = document.createElement('span'); span.className = className; span.textContent = text; head.appendChild(span);
+    }
+    const message = document.createElement('p'); message.className = 'log-message'; message.textContent = String(entry.message || '');
+    row.append(head,message);
+    const detail = logDetails(entry.details);
+    if (detail) { const pre = document.createElement('pre'); pre.className = 'log-details'; pre.textContent = detail; row.appendChild(pre); }
+    fragment.appendChild(row); added++;
+  }
+  if (!added) return;
+  el.activityLogList.appendChild(fragment);
+  while (state.logs.entries.length > 1000) {
+    state.logs.ids.delete(state.logs.entries.shift().key);
+    el.activityLogList.firstElementChild?.remove();
+  }
+  el.activityLogCount.textContent = String(state.logs.entries.length);
+  el.activityLogEmpty.classList.toggle('hidden', state.logs.entries.length > 0);
+  if (el.activityLogFollow.checked) el.activityLogList.scrollTop = el.activityLogList.scrollHeight;
+}
+function resetLogView() {
+  state.logs.entries = []; state.logs.ids.clear();
+  el.activityLogList.replaceChildren();
+  el.activityLogCount.textContent = '0';
+  el.activityLogEmpty.classList.remove('hidden');
+}
+function clientLog(level, message, details) {
+  const entry = {id:++state.logs.clientId,at:new Date().toISOString(),category:'system',level,message,details,client:true};
+  state.logs.clientEntries.push(entry);
+  if (state.logs.clientEntries.length > 1000) state.logs.clientEntries.shift();
+  if (el.activityLog.open) appendLogEntries([entry]);
+}
+function stopLogPolling() {
+  clearTimeout(state.logs.timer);
+  state.logs.controller?.abort();
+  state.logs.controller = null;
+  state.logs.version++;
+  state.logs.busy = false;
+}
+async function pollLogs(version, initial = false) {
+  if (!el.activityLog.open || version !== state.logs.version || state.logs.busy) return;
+  state.logs.busy = true;
+  const controller = new AbortController(); state.logs.controller = controller;
+  try {
+    const data = await api(`/api/logs?after=${state.logs.cursor}`, {signal:controller.signal});
+    if (version !== state.logs.version || !el.activityLog.open) return;
+    const entries = Array.isArray(data?.entries) ? data.entries : [];
+    if (initial && entries.length) {
+      resetLogView();
+      appendLogEntries([...entries,...state.logs.clientEntries].sort((a,b) => new Date(a.at).getTime() - new Date(b.at).getTime()));
+    } else appendLogEntries(entries);
+    if (Number.isFinite(data?.latestCursor)) state.logs.cursor = Math.max(0, data.latestCursor);
+    el.activityLogStatus.textContent = 'Atualizando enquanto aberto. As etapas continuam sendo registradas com este painel fechado.';
+  } catch (error) {
+    if (version !== state.logs.version || error?.name === 'AbortError') return;
+    el.activityLogStatus.textContent = 'Não consegui consultar o log. Vou tentar novamente enquanto o painel estiver aberto.';
+  } finally {
+    if (version === state.logs.version) {
+      state.logs.busy = false; state.logs.controller = null;
+      if (el.activityLog.open) state.logs.timer = setTimeout(() => { void pollLogs(version); }, 1000);
+    }
+  }
+}
+function openActivityLog() {
+  stopLogPolling();
+  if (!el.activityLog.open) return;
+  state.logs.cursor = 0;
+  resetLogView();
+  appendLogEntries(state.logs.clientEntries);
+  void pollLogs(state.logs.version, true);
+}
+async function clearActivityLog() {
+  stopLogPolling();
+  el.activityLogClear.disabled = true;
+  try {
+    await api('/api/logs', {method:'DELETE'});
+    state.logs.clientEntries = []; state.logs.cursor = 0;
+    resetLogView();
+    el.activityLogStatus.textContent = 'Log limpo. Novas etapas aparecerão aqui.';
+  } catch {
+    el.activityLogStatus.textContent = 'Não consegui limpar o log. O histórico foi mantido.';
+  } finally {
+    el.activityLogClear.disabled = false;
+    if (el.activityLog.open) void pollLogs(state.logs.version);
+  }
+}
+async function copyActivityLog() {
+  const text = state.logs.entries.map(entry => `${logTime(entry.at)} [${logCategories[entry.category] || entry.category}] ${logLevels[entry.level] || entry.level}: ${entry.message}${entry.details === undefined ? '' : ` | ${logDetails(entry.details)}`}`).join('\n');
+  try { await navigator.clipboard.writeText(text); el.activityLogStatus.textContent = 'Log copiado.'; }
+  catch { el.activityLogStatus.textContent = 'O navegador não permitiu copiar o log.'; }
+}
 
 // ------------------------------------------------------------------ conexão
 function applyStickerDefaults(defaults) {
   if (!defaults || typeof defaults !== 'object') return;
   for (const [key, input] of [['packName', el.stickerPackName], ['publisher', el.stickerPublisher]]) {
     if (!state.metadataEdited[key] && document.activeElement !== input && typeof defaults[key] === 'string') {
+      input.value = defaults[key].slice(0, input.maxLength);
+    }
+  }
+  for (const [key, input] of [['packName', el.pairPackName], ['publisher', el.pairPublisher]]) {
+    if (!state.pair.metadataEdited[key] && document.activeElement !== input && typeof defaults[key] === 'string') {
       input.value = defaults[key].slice(0, input.maxLength);
     }
   }
@@ -539,6 +684,67 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape') clos
 // ------------------------------------------------------------------ upload e editor
 const BIG_VIDEO_BYTES = 16 * 1024 * 1024;
 
+function setCreatorBusy(busy) {
+  $$('button', el.creationTabs).forEach(button => { button.disabled = busy; });
+}
+
+function setCreationMode(mode) {
+  if (state.uploading || state.creating) return;
+  state.creationMode = mode === 'pair' ? 'pair' : 'video';
+  const pair = state.creationMode === 'pair';
+  el.videoMode.classList.toggle('hidden', pair);
+  el.pairMode.classList.toggle('hidden', !pair);
+  $$('[data-mode]', el.creationTabs).forEach(button => {
+    const selected = button.dataset.mode === state.creationMode;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-selected', String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  });
+  el.video.pause();
+  el.pairAudio.pause();
+  if (!pair) requestAnimationFrame(layoutStage);
+}
+
+function updateAdvancedMode() {
+  const mode = el.advancedMode.value;
+  const manual = mode === 'manual';
+  el.advancedQuality.disabled = !manual;
+  el.advancedAutoFit.disabled = !manual;
+  el.advancedAutoFitRow.classList.toggle('hidden', !manual);
+  el.advancedPriority.disabled = mode === 'lossless' || (manual && !el.advancedAutoFit.checked);
+  el.advancedMinQuality.disabled = mode === 'lossless' || (manual && !el.advancedAutoFit.checked);
+  el.advancedModeHint.textContent = mode === 'lossless'
+    ? 'Usa WebP sem perda e mantém seus ajustes. Se o arquivo ficar grande demais, você escolhe o que mudar; a imagem não será degradada para caber.'
+    : manual
+      ? el.advancedAutoFit.checked
+        ? 'Começa nos seus valores. Se não couber, pode ajustar a qualidade e a taxa de quadros para respeitar o tamanho máximo.'
+        : 'Usa exatamente seus valores. Se não couber, mostra o resultado e pede um ajuste, sem reduzir a qualidade silenciosamente.'
+      : 'O automático procura uma imagem boa dentro do tamanho escolhido. As amostras orientam a busca; o arquivo completo confirma o tamanho.';
+}
+
+function advancedOptions() {
+  for (const input of $$('input:enabled, select:enabled', el.advancedPanel)) {
+    if (!input.checkValidity()) { el.advancedPanel.open = true; input.reportValidity(); throw new Error('Confira os valores do modo avançado.'); }
+  }
+  const number = input => Number(input.value);
+  const options = {
+    mode: el.advancedMode.value, priority: el.advancedPriority.value,
+    outputWidth: number(el.advancedOutputWidth), outputHeight: number(el.advancedOutputHeight),
+    effort: number(el.advancedEffort), maxStickerBytes: number(el.advancedMaxBytes),
+    audioBitrate: number(el.advancedAudioBitrate), audioChannels: number(el.advancedAudioChannels),
+    audioVolume: number(el.advancedAudioVolume),
+  };
+  for (const [key, input] of [['inputWidth', el.advancedInputWidth], ['inputHeight', el.advancedInputHeight], ['fps', el.advancedFps]]) {
+    if (number(input) > 0) options[key] = number(input);
+  }
+  if (options.mode === 'manual') {
+    options.quality = number(el.advancedQuality);
+    options.autoFit = el.advancedAutoFit.checked;
+  }
+  if (!el.advancedMinQuality.disabled && el.advancedMinQuality.value !== '') options.minQuality = number(el.advancedMinQuality);
+  return options;
+}
+
 function defaultName(filename) {
   return filename.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 }
@@ -646,6 +852,7 @@ function setFit(mode) {
 async function handleFile(file) {
   if (!file || state.uploading || state.creating) return;
   state.uploading = true;
+  setCreatorBusy(true);
   el.uploadLoading.classList.remove('hidden');
   el.dropzone.classList.add('uploading');
   el.fileInput.value = '';
@@ -664,7 +871,11 @@ async function handleFile(file) {
     el.noAudioWarning.classList.toggle('hidden', !!upload.hasAudio);
     el.createBtn.disabled = !upload.hasAudio;
     el.stickerName.value = defaultName(file.name);
-    el.fileInfo.innerHTML = `${icon('video')}<span title="${esc(file.name)}">${esc(file.name)} · ${formatMs((upload.durationSec || 0) * 1000)} · ${formatBytes(upload.bytes)}</span><span class="${upload.hasAudio ? 'file-audio' : 'file-no-audio'}">${upload.hasAudio ? 'com som' : 'sem som'}</span>`;
+    const sourceWidth = upload.sourceWidth || upload.width;
+    const sourceHeight = upload.sourceHeight || upload.height;
+    const sourceInfo = sourceWidth && sourceHeight ? ` · ${sourceWidth} × ${sourceHeight} px` : '';
+    const fpsInfo = upload.fps ? ` · ${Number(upload.fps.toFixed(3)).toLocaleString('pt-BR')} fps` : '';
+    el.fileInfo.innerHTML = `${icon('video')}<span title="${esc(file.name + sourceInfo + fpsInfo)}">${esc(file.name)}${sourceInfo}${fpsInfo} · ${formatMs((upload.durationSec || 0) * 1000)} · ${formatBytes(upload.bytes)}</span><span class="${upload.hasAudio ? 'file-audio' : 'file-no-audio'}">${upload.hasAudio ? 'com som' : 'sem som'}</span>`;
     setFit('cortar');
     resetCrop();
     el.video.src = upload.previewUrl;
@@ -680,6 +891,7 @@ async function handleFile(file) {
     toast(error.message, 'error', 6000);
   } finally {
     state.uploading = false;
+    setCreatorBusy(false);
     el.uploadLoading.classList.add('hidden');
     el.dropzone.classList.remove('uploading');
   }
@@ -820,12 +1032,22 @@ async function createSticker() {
     return;
   }
 
+  let advanced;
+  try { advanced = advancedOptions(); }
+  catch (error) {
+    el.createError.textContent = error.message;
+    el.createError.classList.remove('hidden');
+    return;
+  }
   state.creating = true;
+  setCreatorBusy(true);
   setButtonBusy(el.createBtn, true);
   el.resetBtn.disabled = true;
   el.createError.classList.add('hidden');
   el.createProgress.classList.remove('hidden');
-  el.progressText.textContent = 'Buscando a compressão mínima para preservar a fluidez…';
+  el.progressText.textContent = advanced?.mode === 'manual' || advanced?.mode === 'lossless'
+    ? 'Criando com os ajustes escolhidos…'
+    : advanced?.priority === 'fps' ? 'Buscando a compressão para preservar a fluidez…' : 'Buscando a compressão para preservar os detalhes da imagem…';
   clearInterval(state.progressTimer);
 
   const controller = new AbortController();
@@ -841,6 +1063,7 @@ async function createSticker() {
       publisher: el.stickerPublisher.value.trim(),
     };
     if (state.fit === 'cortar') body.crop = buildCrop();
+    if (advanced) body.advanced = advanced;
     const result = await api('/api/create', { method: 'POST', body, signal: controller.signal });
     await loadLibrary();
     if (result.item) {
@@ -866,6 +1089,7 @@ async function createSticker() {
     clearTimeout(timeout);
     clearInterval(state.progressTimer);
     state.creating = false;
+    setCreatorBusy(false);
     el.createProgress.classList.add('hidden');
     setButtonBusy(el.createBtn, false);
     el.createBtn.disabled = !state.upload?.hasAudio;
@@ -873,7 +1097,204 @@ async function createSticker() {
   }
 }
 
+// ------------------------------------------------------------------ WebP e OGG prontos
+function updatePairUI() {
+  const busy = state.creating;
+  el.pairCreateBtn.disabled = busy || !state.pair.webp || !state.pair.audio;
+  el.pairWebpInput.disabled = busy;
+  el.pairAudioInput.disabled = busy;
+  $$('input', el.pairMode).forEach(input => {
+    if (input === el.pairPackName || input === el.pairPublisher) return;
+    input.disabled = busy;
+  });
+  const preserve = el.pairPreserveMetadata.checked;
+  el.pairPackName.disabled = busy || preserve;
+  el.pairPublisher.disabled = busy || preserve;
+  const audioPriority = $('input[name="pairPriority"]:checked').value === 'audio';
+  el.pairDurationHint.textContent = audioPriority
+    ? 'Exemplo: WebP de 20 s + áudio de 30 s → 20 s completos da animação + seus primeiros 10 s, sem recodificar as imagens.'
+    : 'Exemplo: WebP de 20 s + áudio de 30 s → a figurinha define os 20 s e o áudio extra é cortado.';
+}
+
+function pairFileInfo(kind) {
+  const file = state.pair[kind];
+  if (!file) return;
+  const detail = kind === 'webp' && state.pair.width
+    ? ` · ${state.pair.width} × ${state.pair.height} px`
+    : kind === 'audio' && state.pair.audioDuration ? ` · ${formatTime(state.pair.audioDuration)}` : '';
+  (kind === 'webp' ? el.pairWebpInfo : el.pairAudioInfo).textContent = `${file.name} · ${formatBytes(file.size)}${detail}`;
+}
+
+function choosePairFile(kind, file) {
+  if (!file || state.creating) return;
+  const valid = kind === 'webp' ? /\.webp$/i.test(file.name) : /\.(ogg|opus)$/i.test(file.name);
+  if (!valid) {
+    el.pairError.textContent = kind === 'webp' ? 'Escolha um arquivo .webp.' : 'Escolha um áudio .ogg ou .opus em contêiner OGG.';
+    el.pairError.classList.remove('hidden');
+    return;
+  }
+  const urlKey = kind === 'webp' ? 'webpUrl' : 'audioUrl';
+  if (state.pair[urlKey]) URL.revokeObjectURL(state.pair[urlKey]);
+  state.pair[kind] = file;
+  (kind === 'webp' ? el.pairWebpInput : el.pairAudioInput).value = '';
+  delete state.pair.uploads[kind];
+  state.pair[urlKey] = URL.createObjectURL(file);
+  el.pairError.classList.add('hidden');
+  if (kind === 'webp') {
+    state.pair.width = 0; state.pair.height = 0;
+    el.pairImage.src = state.pair.webpUrl;
+    el.pairImageWrap.classList.remove('hidden');
+    el.pairName.value = defaultName(file.name);
+  } else {
+    state.pair.audioDuration = 0;
+    el.pairAudio.pause();
+    el.pairAudio.src = state.pair.audioUrl;
+    el.pairAudio.classList.remove('hidden');
+    el.pairAudio.load();
+  }
+  pairFileInfo(kind);
+  updatePairUI();
+}
+
+function uploadPairFile(kind, file) {
+  if (state.pair.uploads[kind]) return Promise.resolve(state.pair.uploads[kind]);
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/pair/upload?kind=${kind}&name=${encodeURIComponent(file.name)}`);
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+    xhr.timeout = 600_000;
+    xhr.upload.onprogress = event => {
+      if (!event.lengthComputable) return;
+      state.pair.uploadProgress[kind] = Math.round(event.loaded / event.total * 100);
+      el.pairProgressText.textContent = `Enviando arquivos… WebP ${state.pair.uploadProgress.webp || 0}% · áudio ${state.pair.uploadProgress.audio || 0}%`;
+    };
+    const fail = message => { clientLog('error',message,{request:'/api/pair/upload',kind}); reject(new Error(message)); };
+    xhr.onerror = () => fail('Não consegui enviar os arquivos para o criador. A janela dele ainda está aberta?');
+    xhr.ontimeout = () => fail('O envio demorou demais. Tente selecionar os arquivos de novo.');
+    xhr.onabort = () => fail('O envio dos arquivos foi interrompido.');
+    xhr.onload = () => {
+      let data;
+      try { data = JSON.parse(xhr.responseText); } catch { /* resposta sem JSON */ }
+      if (xhr.status < 200 || xhr.status >= 300 || !data?.id) {
+        fail(data?.error || `Não consegui preparar o ${kind === 'webp' ? 'WebP' : 'áudio'} (erro ${xhr.status}).`);
+        return;
+      }
+      state.pair.uploads[kind] = data;
+      resolve(data);
+    };
+    xhr.send(file);
+  });
+}
+
+async function createPairSticker() {
+  if (!state.pair.webp || !state.pair.audio || state.creating || state.uploading) return;
+  state.creating = true;
+  setCreatorBusy(true);
+  setButtonBusy(el.pairCreateBtn, true);
+  updatePairUI();
+  el.pairAudio.pause();
+  el.pairError.classList.add('hidden');
+  el.pairProgress.classList.remove('hidden');
+  el.pairProgressText.textContent = 'Preparando os arquivos prontos, sem recomprimir a imagem…';
+  state.pair.uploadProgress = {};
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 600_000);
+  try {
+    // As transferências são independentes. Esperar as duas terminarem também
+    // mantém o formulário bloqueado se uma falhar antes da outra.
+    const transfers = await Promise.allSettled([
+      uploadPairFile('webp', state.pair.webp), uploadPairFile('audio', state.pair.audio),
+    ]);
+    for (const transfer of transfers) if (transfer.status === 'rejected') throw transfer.reason;
+    const webp = transfers[0].value;
+    const audio = transfers[1].value;
+    el.pairProgressText.textContent = 'Ajustando a duração e conferindo os arquivos…';
+    const body = {
+      webpId: webp.id, audioId: audio.id,
+      priority: $('input[name="pairPriority"]:checked').value,
+      name: el.pairName.value.trim(), preserveMetadata: el.pairPreserveMetadata.checked,
+      allowCompression: false,
+    };
+    if (!body.preserveMetadata) {
+      body.packName = el.pairPackName.value.trim();
+      body.publisher = el.pairPublisher.value.trim();
+    }
+    const result = await api('/api/pair/create', { method: 'POST', body, signal: controller.signal });
+    await loadLibrary();
+    if (result.item) { state.selected.add(result.item.id); syncSelectionUI(); }
+    if (result.warning) toast(result.warning, 'info', 7000);
+    else toast(result.imagePreserved
+      ? 'Figurinha criada preservando as imagens originais do WebP.'
+      : 'Figurinha criada! Veja e ouça a prévia na biblioteca.', 'success', 5500);
+  } catch (error) {
+    const message = error?.name === 'AbortError' ? 'A preparação demorou demais. Confira os arquivos e tente de novo.' : error.message;
+    el.pairError.textContent = message || 'Não consegui juntar os arquivos.';
+    el.pairError.classList.remove('hidden');
+  } finally {
+    clearTimeout(timeout);
+    state.creating = false;
+    el.pairProgress.classList.add('hidden');
+    setButtonBusy(el.pairCreateBtn, false);
+    setCreatorBusy(false);
+    updatePairUI();
+  }
+}
+
 // ------------------------------------------------------------------ eventos do editor
+el.activityLog.addEventListener('toggle', openActivityLog);
+el.activityLogClear.addEventListener('click', () => { void clearActivityLog(); });
+el.activityLogCopy.addEventListener('click', () => { void copyActivityLog(); });
+el.activityLogFollow.addEventListener('change', () => {
+  if (el.activityLogFollow.checked) el.activityLogList.scrollTop = el.activityLogList.scrollHeight;
+});
+window.addEventListener('error', event => { if (event.message) clientLog('error', event.message); });
+window.addEventListener('unhandledrejection', event => { clientLog('error', event.reason?.message || String(event.reason || 'Falha não tratada na interface.')); });
+el.creationTabs.addEventListener('click', event => {
+  const button = event.target.closest('button[data-mode]');
+  if (button) setCreationMode(button.dataset.mode);
+});
+el.creationTabs.addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || state.creating || state.uploading) return;
+  event.preventDefault();
+  const mode = event.key === 'Home' ? 'video' : event.key === 'End' ? 'pair' : state.creationMode === 'video' ? 'pair' : 'video';
+  setCreationMode(mode);
+  $(`[data-mode="${mode}"]`, el.creationTabs).focus();
+});
+el.advancedMode.addEventListener('change', updateAdvancedMode);
+el.advancedAutoFit.addEventListener('change', updateAdvancedMode);
+el.advancedReset.addEventListener('click', () => {
+  for (const input of $$('input', el.advancedPanel)) {
+    if (input.type === 'checkbox') input.checked = input.defaultChecked;
+    else input.value = input.defaultValue;
+  }
+  for (const select of $$('select', el.advancedPanel)) select.value = [...select.options].find(option => option.defaultSelected)?.value ?? select.options[0].value;
+  updateAdvancedMode();
+  toast('Ajustes restaurados: automático com prioridade para a imagem.', 'info');
+});
+el.pairWebpInput.addEventListener('change', () => choosePairFile('webp', el.pairWebpInput.files?.[0]));
+el.pairAudioInput.addEventListener('change', () => choosePairFile('audio', el.pairAudioInput.files?.[0]));
+$$('.pair-file-picker').forEach(label => {
+  label.tabIndex = 0;
+  label.setAttribute('role', 'button');
+  label.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $(`#${label.htmlFor}`).click(); }
+  });
+});
+el.pairImage.addEventListener('load', () => {
+  state.pair.width = el.pairImage.naturalWidth;
+  state.pair.height = el.pairImage.naturalHeight;
+  pairFileInfo('webp');
+});
+el.pairAudio.addEventListener('loadedmetadata', () => {
+  state.pair.audioDuration = Number.isFinite(el.pairAudio.duration) ? el.pairAudio.duration : 0;
+  pairFileInfo('audio');
+});
+el.pairPreserveMetadata.addEventListener('change', updatePairUI);
+$$('input[name="pairPriority"]').forEach(input => input.addEventListener('change', updatePairUI));
+el.pairPackName.addEventListener('input', () => { state.pair.metadataEdited.packName = true; });
+el.pairPublisher.addEventListener('input', () => { state.pair.metadataEdited.publisher = true; });
+el.pairCreateBtn.addEventListener('click', () => { void createPairSticker(); });
 el.stickerPackName.addEventListener('input', () => { state.metadataEdited.packName = true; });
 el.stickerPublisher.addEventListener('input', () => { state.metadataEdited.publisher = true; });
 el.dropzone.addEventListener('click', () => { if (!state.uploading) el.fileInput.click(); });
@@ -955,6 +1376,8 @@ if (typeof ResizeObserver !== 'undefined') {
 }
 
 // ------------------------------------------------------------------ início
+updateAdvancedMode();
+updatePairUI();
 void refreshStatus();
 void loadLibrary();
 setInterval(() => { void refreshStatus(); }, 2000);

@@ -61,17 +61,23 @@
           <div class="card-head">
             <div>
               <h2>Criar figurinha</h2>
-              <p>Escolha o trecho, ajuste o quadrado e pronto.</p>
+              <p>Crie a partir de um vídeo ou junte sua figurinha e seu áudio.</p>
             </div>
             <span class="soft-badge"><svg><use href="#i-clock"></use></svg> até 30 s</span>
           </div>
 
+          <div class="segmented creation-tabs" id="creationTabs" role="tablist" aria-label="Como criar a figurinha">
+            <button id="videoModeTab" type="button" class="active" role="tab" aria-selected="true" aria-controls="videoMode" data-mode="video"><svg><use href="#i-video"></use></svg> Vídeo</button>
+            <button id="pairModeTab" type="button" role="tab" aria-selected="false" aria-controls="pairMode" tabindex="-1" data-mode="pair"><svg><use href="#i-sound"></use></svg> WebP + OGG</button>
+          </div>
+
+          <div id="videoMode" role="tabpanel" aria-labelledby="videoModeTab">
           <input type="file" id="fileInput" accept="video/*,.gif" hidden>
           <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Escolher um vídeo">
             <div class="dropzone-icon"><svg><use href="#i-video"></use></svg></div>
             <strong>Arraste um vídeo aqui</strong>
             <span>ou <u>escolha no computador</u></span>
-            <small>MP4, MOV, WebM ou GIF · compressão automática</small>
+            <small>MP4, MOV, WebM ou GIF · qualidade de imagem em primeiro lugar</small>
             <div class="dropzone-loading hidden" id="uploadLoading">
               <span class="spinner"></span>
               <span>Preparando o vídeo…</span>
@@ -129,7 +135,7 @@
                 </div>
 
                 <div class="file-info" id="fileInfo"></div>
-                <p class="hint">Até 512 × 512 pixels. O compressor prioriza a fluidez e reduz os quadros por segundo só quando as alternativas com mais quadros não cabem com qualidade suficiente.</p>
+                <p class="hint">Tela de 512 × 512 pixels. O automático prioriza a imagem; abra o modo avançado para escolher a fluidez ou definir seus próprios ajustes.</p>
                 <div class="inline-error hidden" id="noAudioWarning">Este vídeo não tem som — escolha um com áudio para criar a figurinha.</div>
 
                 <div class="editor-actions">
@@ -162,13 +168,95 @@
               <p class="timeline-hint" id="timelineHint">Arraste as pontas para escolher o trecho. Máximo de 30 segundos.</p>
             </div>
 
+            <details class="advanced-panel" id="advancedPanel">
+              <summary><span><svg><use href="#i-pencil"></use></svg> Modo avançado</span><small>Qualidade, tamanho, FPS e áudio</small></summary>
+              <div class="advanced-content">
+                <div class="advanced-toolbar"><p class="hint">Os ajustes continuam valendo com o painel recolhido.</p><button class="text-btn" id="advancedReset" type="button">Restaurar padrão</button></div>
+                <div class="advanced-grid">
+                  <label class="field" for="advancedMode"><span>Compressão</span><select id="advancedMode"><option value="auto">Automática</option><option value="manual">Manual — manter meus valores</option><option value="lossless">Sem perda — WebP lossless</option></select></label>
+                  <label class="field" for="advancedPriority"><span>Prioridade no automático</span><select id="advancedPriority"><option value="quality">Qualidade da imagem</option><option value="fps">Fluidez / mais FPS</option></select></label>
+                  <label class="field" for="advancedMaxBytes"><span>Tamanho máximo do WebP</span><select id="advancedMaxBytes"><option value="1000000">1 MB — perfil com som do criador</option><option value="500000">500 KB</option><option value="250000">250 KB</option><option value="100000">100 KB</option></select></label>
+                </div>
+                <p class="advanced-note" id="advancedModeHint">O automático procura uma imagem boa dentro do tamanho escolhido. As amostras orientam a busca; o arquivo completo confirma o tamanho.</p>
+                <h3>Imagem</h3>
+                <div class="advanced-grid">
+                  <label class="field" for="advancedInputWidth"><span>Entrada: largura de trabalho</span><input id="advancedInputWidth" type="number" min="0" max="4096" step="2" value="0"><small class="field-help">0 mantém a fonte. O arquivo original não é alterado.</small></label>
+                  <label class="field" for="advancedInputHeight"><span>Entrada: altura de trabalho</span><input id="advancedInputHeight" type="number" min="0" max="4096" step="2" value="0"><small class="field-help">Use 0 em uma dimensão para manter a proporção.</small></label>
+                  <label class="field" for="advancedFps"><span>Quadros por segundo</span><input id="advancedFps" type="number" min="0" max="60" step="0.001" value="0"><small class="field-help">0 usa a taxa original, até 60 fps.</small></label>
+                  <label class="field" for="advancedOutputWidth"><span>Saída: largura da imagem</span><input id="advancedOutputWidth" type="number" min="2" max="512" step="2" value="512"><small class="field-help">Área de imagem dentro da tela de 512 × 512.</small></label>
+                  <label class="field" for="advancedOutputHeight"><span>Saída: altura da imagem</span><input id="advancedOutputHeight" type="number" min="2" max="512" step="2" value="512"><small class="field-help">A tela final do WhatsApp continua em 512 × 512.</small></label>
+                  <label class="field" for="advancedQuality"><span>Qualidade WebP manual</span><input id="advancedQuality" type="number" min="0" max="100" step="1" value="85"><small class="field-help">100 preserva mais detalhes e costuma ocupar mais espaço.</small></label>
+                  <label class="field" for="advancedMinQuality"><span>Qualidade mínima no automático</span><input id="advancedMinQuality" type="number" min="0" max="100" step="1" placeholder="Automática"><small class="field-help">Vazio deixa o criador decidir. Informado, vira um limite estrito.</small></label>
+                  <label class="field" for="advancedEffort"><span>Esforço do compressor</span><select id="advancedEffort"><option value="0">0 — mais rápido</option><option value="1">1</option><option value="2">2</option><option value="3" selected>3 — equilibrado</option><option value="4">4</option><option value="5">5</option><option value="6">6 — busca maior, mais demorada</option></select></label>
+                </div>
+                <label class="check-row" id="advancedAutoFitRow"><input type="checkbox" id="advancedAutoFit"><span><strong>Ajustar meus valores se o arquivo não couber</strong><small>No manual, só reduz qualidade ou FPS com esta opção marcada.</small></span></label>
+                <h3>Áudio</h3>
+                <div class="advanced-grid">
+                  <label class="field" for="advancedAudioBitrate"><span>Taxa de áudio</span><select id="advancedAudioBitrate"><option value="16">16 kbps</option><option value="24">24 kbps</option><option value="32">32 kbps</option><option value="48">48 kbps</option><option value="64" selected>64 kbps</option><option value="96">96 kbps</option><option value="128">128 kbps</option></select></label>
+                  <label class="field" for="advancedAudioChannels"><span>Canais</span><select id="advancedAudioChannels"><option value="1">Mono</option><option value="2">Estéreo</option></select></label>
+                  <label class="field" for="advancedAudioVolume"><span>Volume</span><input id="advancedAudioVolume" type="number" min="0" max="2" step="0.1" value="1"><small class="field-help">1 mantém o volume; 0 silencia; 2 dobra o nível.</small></label>
+                </div>
+                <p class="hint">Vídeos precisam ser convertidos para WebP mesmo em “sem perda”. Para reutilizar um WebP já pronto sem recodificar as imagens, use a aba WebP + OGG.</p>
+              </div>
+            </details>
+
             <div class="create-progress hidden" id="createProgress">
               <div class="progress-track"><span></span></div>
               <p id="progressText">Cortando o vídeo…</p>
             </div>
             <div class="inline-error hidden" id="createError"></div>
           </div>
+          </div>
+
+          <div class="pair-panel hidden" id="pairMode" role="tabpanel" aria-labelledby="pairModeTab">
+            <div class="preserve-intro"><span class="soft-badge"><svg><use href="#i-check"></use></svg> Preservar o WebP</span><p>Use os arquivos prontos. As imagens do WebP são mantidas sem recompressão; só a duração e os metadados escolhidos podem mudar.</p></div>
+            <div class="pair-files">
+              <div class="pair-file-card">
+                <label class="pair-file-picker" for="pairWebpInput"><svg><use href="#i-video"></use></svg><strong>Escolher WebP</strong><small>Figurinha pronta, estática ou animada</small></label>
+                <input id="pairWebpInput" type="file" accept="image/webp,.webp" hidden>
+                <div class="pair-image-wrap hidden" id="pairImageWrap"><img id="pairImage" alt="Prévia do WebP escolhido"></div>
+                <p class="pair-file-meta" id="pairWebpInfo">Nenhum WebP selecionado.</p>
+              </div>
+              <div class="pair-file-card">
+                <label class="pair-file-picker" for="pairAudioInput"><svg><use href="#i-sound"></use></svg><strong>Escolher OGG</strong><small>Áudio em contêiner OGG / Opus</small></label>
+                <input id="pairAudioInput" type="file" accept="audio/ogg,audio/opus,.ogg,.opus" hidden>
+                <audio class="pair-audio hidden" id="pairAudio" controls preload="metadata"></audio>
+                <p class="pair-file-meta" id="pairAudioInfo">Nenhum áudio selecionado.</p>
+              </div>
+            </div>
+            <fieldset class="duration-priority">
+              <legend>Qual arquivo define a duração?</legend>
+              <label class="priority-choice"><input type="radio" name="pairPriority" value="sticker" checked><span><strong>Priorizar a figurinha</strong><small>Mantém a animação inteira. Corta o áudio extra ou completa com silêncio se ele terminar antes.</small></span></label>
+              <label class="priority-choice"><input type="radio" name="pairPriority" value="audio"><span><strong>Priorizar o áudio</strong><small>Toca o áudio inteiro. Repete a animação e usa o começo dela no final até completar o tempo do áudio.</small></span></label>
+            </fieldset>
+            <div class="pair-example" id="pairDurationHint">Exemplo: WebP de 20 s + áudio de 30 s → a figurinha define os 20 s e o áudio extra é cortado.</div>
+            <div class="pair-metadata">
+              <label class="field" for="pairName"><span>Nome na biblioteca</span><input id="pairName" type="text" maxlength="60" autocomplete="off" placeholder="Minha figurinha"></label>
+              <label class="check-row"><input id="pairPreserveMetadata" type="checkbox" checked><span><strong>Manter nome e autor do WebP</strong><small>Preserva os metadados do arquivo, inclusive quando ele não tem nome ou autor.</small></span></label>
+              <div class="pair-custom-metadata" id="pairCustomMetadata">
+                <label class="field" for="pairPackName"><span>Nome da figurinha no WhatsApp</span><input id="pairPackName" type="text" maxlength="100" autocomplete="off" disabled></label>
+                <label class="field" for="pairPublisher"><span>Autor</span><input id="pairPublisher" type="text" maxlength="100" autocomplete="off" disabled></label>
+              </div>
+            </div>
+            <p class="hint">Sem compressão automática da imagem. Se for preciso adaptar o tamanho ou a resolução, o criador explica antes de modificar o WebP. O perfil com som deste aplicativo usa até 30 s e 1 MB.</p>
+            <button class="btn primary wide" id="pairCreateBtn" type="button" disabled><span class="btn-label"><svg><use href="#i-plus"></use></svg> Criar com WebP + OGG</span><span class="btn-busy"><span class="spinner small"></span> Preparando…</span></button>
+            <div class="pair-progress hidden" id="pairProgress" role="status" aria-live="polite"><span class="spinner small"></span><span id="pairProgressText">Preparando arquivos…</span></div>
+            <div class="inline-error hidden" id="pairError" role="alert"></div>
+          </div>
         </section>
+
+        <details class="card activity-log" id="activityLog">
+          <summary><span><svg><use href="#i-clock"></use></svg> Log de atividades</span><span class="count-badge" id="activityLogCount">0</span></summary>
+          <div class="activity-log-body">
+            <div class="activity-log-controls">
+              <label class="log-follow"><input id="activityLogFollow" type="checkbox" checked> Acompanhar novas linhas</label>
+              <div><button class="btn ghost" id="activityLogCopy" type="button">Copiar</button><button class="btn ghost" id="activityLogClear" type="button">Limpar</button></div>
+            </div>
+            <p class="hint" id="activityLogStatus">As etapas continuam sendo registradas mesmo com este painel fechado.</p>
+            <div class="activity-log-list" id="activityLogList" role="log" aria-live="polite" aria-label="Etapas e mensagens do criador"></div>
+            <p class="log-empty" id="activityLogEmpty">Nenhuma atividade registrada ainda.</p>
+          </div>
+        </details>
 
         <section class="card library-card">
           <div class="card-head">

@@ -5,6 +5,8 @@ import { ConversionError, ffmpeg, probe, ToolError, withTempDir } from './ffmpeg
 import { addStickerMetadata, inspectWebp, type StickerMetadata } from './webp.js';
 import type { VisualQuality } from './visual-quality.js';
 import { encodeFramePriority } from './frame-priority.js';
+import { encodeAdvanced, normalizeAdvancedOptions, type AdvancedOptions } from './advanced.js';
+export type { AdvancedOptions } from './advanced.js';
 
 /** Limites das figurinhas do WhatsApp (repositório oficial WhatsApp/stickers). */
 export const STICKER_SIZE = 512;
@@ -46,7 +48,7 @@ export type FitMode = 'cortar' | 'inteiro';
 /** Coordenadas relativas ao quadro original, entre 0 e 1. */
 export type FramingCrop = { x: number; y: number; width: number; height: number };
 
-export type CompressionInfo = { attempts: number; quality: number; fps: number; detail: number; samples?: number; visualQuality?: VisualQuality; recovery?: boolean };
+export type CompressionInfo = { attempts: number; quality: number; fps: number; detail: number; samples?: number; visualQuality?: VisualQuality; recovery?: boolean; lossless?: boolean; autoAdjusted?: boolean };
 
 export type StickerOptions = {
   fit?: FitMode;
@@ -61,8 +63,12 @@ export type StickerOptions = {
   framingCrop?: FramingCrop;
   /** Prioriza FPS nativo, mede cores e detalhes em amostras e confirma o tamanho real. */
   compression?: 'balanced';
+  /** Controles explícitos do editor. Manual e sem perdas não degradam em silêncio. */
+  advanced?: AdvancedOptions;
   /** Recebe o tempo de cada etapa, para medir desempenho. */
   onStep?: (step: string, ms: number) => void;
+  /** Chamado antes da etapa, para o progresso continuar visível durante o FFmpeg. */
+  onStepStart?: (step: string) => void;
   /** Chamado assim que o áudio fica pronto (e não está mudo), antes da imagem: dá para começar a enviá-lo. */
   onAudio?: (audio: Buffer) => void;
 };
@@ -176,18 +182,19 @@ async function encodeWebp(source: string, output: string, filter: string, qualit
  * Extrai o áudio do trecho usado: Ogg/Opus mono 48 kHz (o formato das mensagens de voz, que
  * toca em todos os aparelhos), com um fade curto nas pontas para não estalar quando repete.
  */
-async function extractAudio(source: string, start: number, seconds: number, output: string): Promise<{ audio: Buffer; silent: boolean }> {
+async function extractAudio(source: string, start: number, seconds: number, output: string, advanced?: AdvancedOptions): Promise<{ audio: Buffer; silent: boolean }> {
   const fadeOut = Math.max(0, seconds - 0.12).toFixed(3);
   const { stderr } = await ffmpeg(['-loglevel', 'info', ...seekArgs(start), '-t', seconds.toFixed(3), '-i', source,
-    '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1', '-ar', '48000',
+    '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', String(advanced?.audioChannels ?? 1), '-ar', '48000',
     // aresample ... first_pts=0: o Ogg precisa começar no instante zero. Em vídeos cujo som começa um pouco depois (ou
     // antes) da imagem, o arquivo saía com o início deslocado, e há aparelhos em que o WhatsApp recusa tocar um áudio
     // assim ("Não foi possível reproduzir o som"). O filtro completa o começo com silêncio, sem perder o sincronismo.
-    '-af', `aresample=async=1:first_pts=0,afade=t=in:d=0.02,afade=t=out:st=${fadeOut}:d=0.12,volumedetect`,
-    '-c:a', 'libopus', '-b:a', '64k', '-application', 'audio', '-map_metadata', '-1', '-f', 'ogg', output], 60_000);
+    '-af', `aresample=async=1:first_pts=0,afade=t=in:d=0.02,afade=t=out:st=${fadeOut}:d=0.12${advanced?.audioVolume !== undefined ? `,volume=${advanced.audioVolume}` : ''},volumedetect`,
+    '-c:a', 'libopus', '-b:a', `${advanced?.audioBitrate ?? 64}k`, '-application', 'audio', '-map_metadata', '-1', '-f', 'ogg', output], 60_000);
   const audio = await readFile(output);
   if (!audio.length) throw new ConversionError('O áudio saiu vazio.', 'AUDIO');
-  if (audio.length > MAX_AUDIO_BYTES) throw new ConversionError('O áudio ficou grande demais.', 'AUDIO');
+  const audioBudget = Math.max(MAX_AUDIO_BYTES, Math.ceil(seconds * (advanced?.audioBitrate ?? 64) * 125 * 1.2) + 4096);
+  if (audio.length > audioBudget) throw new ConversionError('O áudio ficou grande demais.', 'AUDIO');
   const raw = /max_volume:\s*(-?[\d.]+|-inf) dB/.exec(stderr)?.[1];
   const maxVolume = raw === '-inf' ? -Infinity : Number(raw);
   return { audio, silent: raw !== undefined && maxVolume <= SILENCE_DB };
@@ -245,6 +252,8 @@ export async function createAnimatedStickerFromFile(source: string, options: Sti
 }
 
 async function convertAnimatedSource(source: string, dir: string, options: StickerOptions, limitResolution: boolean): Promise<StickerResult> {
+  const advanced = normalizeAdvancedOptions(options.advanced);
+  if (advanced) options = { ...options, advanced };
   const fit = options.fit ?? 'cortar';
   const crop = options.framingCrop;
   if (crop && (![crop.x, crop.y, crop.width, crop.height].every(Number.isFinite) ||
@@ -254,6 +263,7 @@ async function convertAnimatedSource(source: string, dir: string, options: Stick
   if (!Number.isFinite(options.startSeconds ?? 0) || !Number.isFinite(options.maxSeconds ?? DEFAULT_SECONDS))
     throw new ConversionError('O trecho escolhido é inválido.', 'TRECHO');
   const timed = async <T>(step: string, work: () => Promise<T>): Promise<T> => {
+    options.onStepStart?.(step);
     const t = performance.now();
     try { return await work(); } finally { options.onStep?.(step, performance.now() - t); }
   };
@@ -266,7 +276,8 @@ async function convertAnimatedSource(source: string, dir: string, options: Stick
     throw new ConversionError(`O vídeo tem só ${formatSeconds(total)}. Escolha um início antes disso.`, 'TRECHO');
   // Os limites maiores só valem quando o som vai junto; vídeo sem faixa de áudio sai como figurinha comum.
   const sound = !!options.withAudio && info.hasAudio;
-  const maxBytes = sound ? MAX_SOUND_BYTES : MAX_ANIMATED_BYTES;
+  const standardMaxBytes = sound ? MAX_SOUND_BYTES : MAX_ANIMATED_BYTES;
+  const maxBytes = Math.min(standardMaxBytes, advanced?.maxStickerBytes ?? standardMaxBytes);
   const limit = maxBytes - METADATA_RESERVE;
   const wanted = Math.min(sound ? MAX_SOUND_SECONDS : MAX_SECONDS, options.maxSeconds ?? DEFAULT_SECONDS);
   const seconds = Math.min(wanted, (total ?? start + wanted) - start);
@@ -274,7 +285,7 @@ async function convertAnimatedSource(source: string, dir: string, options: Stick
 
   // Áudio em paralelo com todo o trabalho de imagem. Falha no áudio não derruba a figurinha.
   const audioTask = options.withAudio && info.hasAudio
-    ? timed('áudio', () => extractAudio(source, start, seconds, join(dir, 'audio.ogg'))).then(
+    ? timed('áudio', () => extractAudio(source, start, seconds, join(dir, 'audio.ogg'), advanced)).then(
       result => {
         if (!result.silent) options.onAudio?.(result.audio);
         return { ...result, error: undefined };
@@ -287,7 +298,16 @@ async function convertAnimatedSource(source: string, dir: string, options: Stick
     const baseFps = Math.min(15, Math.round(info.fps ?? 15)) || 15;
     let sticker: Buffer | undefined;
     let compression: CompressionInfo | undefined;
-    if (options.compression === 'balanced') {
+    if (advanced && advanced.mode !== 'auto') {
+      try {
+        ({ sticker, compression } = await encodeAdvanced(source, dir, fit, info.fps ?? 30, start, seconds, maxBytes, options, advanced));
+      } catch (error) {
+        if (!(error instanceof ConversionError) || error.code !== 'AVANCADO-TAMANHO' || !advanced.autoFit || advanced.mode === 'lossless') throw error;
+        const autoOptions = { ...options, advanced: { ...advanced, quality: advanced.quality ?? 80 } };
+        ({ sticker, compression } = await encodeFramePriority(source, dir, fit, info.fps ?? 30, start, seconds, maxBytes, autoOptions));
+        if (compression) compression = { ...compression, attempts: compression.attempts + 1, autoAdjusted: true };
+      }
+    } else if (options.compression === 'balanced' || advanced) {
       // O editor não grava vídeo intermediário: cada candidato lê só o trecho
       // da origem e ocupa no disco apenas o WebP e o áudio em conversão.
       ({ sticker, compression } = await encodeFramePriority(source, dir, fit, info.fps ?? 30, start, seconds, maxBytes, options));
@@ -335,6 +355,12 @@ async function convertAnimatedSource(source: string, dir: string, options: Stick
         if (size <= limit) sticker = withMetadata(await readFile(output), options.meta);
       }
     }
+    if (!sticker && advanced?.minQuality !== undefined) throw new ConversionError(
+      `O trecho não cabe no limite de ${Math.floor(maxBytes / 1000)} KB mantendo a qualidade mínima ${advanced.minQuality} escolhida. ` +
+      'Diminua o trecho ou altere as opções avançadas; a qualidade mínima não foi reduzida.', 'AVANCADO-QUALIDADE');
+    if (!sticker && advanced?.maxStickerBytes !== undefined) throw new ConversionError(
+      `Não consegui encaixar esse trecho no limite escolhido de ${Math.floor(maxBytes / 1000)} KB preservando as cores e a estrutura. ` +
+      'Diminua o trecho ou altere o orçamento e os controles avançados.', 'AVANCADO-TAMANHO');
     if (!sticker) throw sound
       ? new ConversionError(options.compression === 'balanced'
         ? 'Não consegui encaixar esse trecho em 1 MB preservando as cores e a estrutura nas amostras. Escolha um trecho menor.'

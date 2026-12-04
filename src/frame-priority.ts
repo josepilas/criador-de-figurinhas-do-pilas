@@ -5,6 +5,7 @@ import { animatedWebpSupported, ConversionError, ffmpeg, ToolError } from './ffm
 import { addStickerMetadata, inspectWebp } from './webp.js';
 import { measureVisualQuality, type VisualQuality } from './visual-quality.js';
 import type { CompressionInfo, FitMode, StickerOptions } from './convert.js';
+import { advancedCanvasFilter, advancedFramingFilter } from './advanced.js';
 
 const SIZE = 512;
 const MAX_QUALITY = 100;
@@ -40,23 +41,16 @@ const seek = (start: number): string[] => start > 0 ? ['-ss', start.toFixed(6)] 
 const rate = (fps: number): string => String(Number(fps.toFixed(9)));
 
 function framing(fit: FitMode, fps: number, options: StickerOptions): string {
-  const filters = [`fps=${rate(fps)}`];
-  const crop = options.framingCrop;
-  if (crop) filters.push(`crop=iw*${crop.width}:ih*${crop.height}:iw*${crop.x}:ih*${crop.y}`);
-  if (fit === 'cortar') filters.push('scale=512:512:force_original_aspect_ratio=increase:flags=lanczos', 'crop=512:512');
-  else filters.push('scale=512:512:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos');
-  filters.push('setsar=1');
-  return filters.join(',');
+  return advancedFramingFilter(fit, fps, options.advanced, options.framingCrop);
 }
 
-function detailFilter(fit: FitMode, profile: Profile, prefix = ''): string {
+function detailFilter(fit: FitMode, profile: Profile, options: StickerOptions, prefix = ''): string {
   const filters = [prefix, `fps=${rate(profile.fps)}`].filter(Boolean);
   if (profile.detail < SIZE) filters.push(
     `scale=${profile.detail}:${profile.detail}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=area`,
-    'scale=512:512:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic',
+    `scale=${options.advanced?.outputWidth ?? 512}:${options.advanced?.outputHeight ?? 512}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic`,
   );
-  if (fit === 'inteiro') filters.push('format=rgba', 'pad=512:512:(ow-iw)/2:(oh-ih)/2:color=black@0', 'format=yuva420p');
-  else filters.push('format=yuv420p');
+  filters.push(advancedCanvasFilter(fit, options.advanced));
   return filters.join(',');
 }
 
@@ -67,7 +61,10 @@ function detailFilter(fit: FitMode, profile: Profile, prefix = ''): string {
  */
 export async function encodeFramePriority(source: string, dir: string, fit: FitMode, sourceFps: number,
   start: number, seconds: number, maxBytes: number, options: StickerOptions): Promise<Result> {
-  const nativeFps = Math.min(60, Number.isFinite(sourceFps) && sourceFps > 0 ? sourceFps : 30);
+  const nativeFps = Math.min(60, options.advanced?.fps || 60, Number.isFinite(sourceFps) && sourceFps > 0 ? sourceFps : 30);
+  const maxQuality = options.advanced?.quality ?? MAX_QUALITY;
+  const strictMinimum = options.advanced?.minQuality ?? MIN_QUALITY;
+  const priority = options.advanced?.priority ?? 'quality';
   const fpsLevels = [nativeFps, ...[60, 48, 30, 24, 20, 15, 12, 10, 8, 6, 5, 4]
     .filter(fps => fps < nativeFps - 0.000001)];
   let attempts = 0, samples = 0, metadataBytes = 0;
@@ -78,6 +75,7 @@ export async function encodeFramePriority(source: string, dir: string, fit: FitM
   };
   const target = (): number => maxBytes - Math.max(256, (maxBytes - metadataBytes) * 0.01);
   const timed = async <T>(step: string, work: () => Promise<T>): Promise<T> => {
+    options.onStepStart?.(step);
     const begun = performance.now();
     try { return await work(); }
     catch (error) {
@@ -87,16 +85,16 @@ export async function encodeFramePriority(source: string, dir: string, fit: FitM
     } finally { options.onStep?.(step, performance.now() - begun); }
   };
   const encode = async (input: string, output: string, profile: Profile, full: boolean): Promise<Buffer> => {
-    const filter = detailFilter(fit, profile, full ? framing(fit, profile.fps, options) : '');
+    const filter = detailFilter(fit, profile, options, full ? framing(fit, profile.fps, options) : '');
     await ffmpeg(['-loglevel', 'error', '-threads', '1', '-filter_threads', '1', ...(full ? [...seek(start), '-t', seconds.toFixed(6)] : []),
       '-i', input, '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', filter,
       '-threads', '1', '-c:v', 'libwebp_anim', '-lossless', '0', '-quality', String(profile.quality),
-      '-compression_level', '3', '-loop', '0', '-f', 'webp', output], 120_000);
+      '-compression_level', String(options.advanced?.effort ?? 3), '-loop', '0', '-f', 'webp', output], 120_000);
     return readFile(output);
   };
   let topFull: Buffer | undefined;
   const fullCandidate = async (profile: Profile): Promise<Buffer> => {
-    const isTop = profile.fps === nativeFps && profile.detail === SIZE && profile.quality === MAX_QUALITY;
+    const isTop = profile.fps === nativeFps && profile.detail === SIZE && profile.quality === maxQuality;
     if (isTop && topFull) return topFull;
     attempts++;
     const complete = await timed(`codificar (${rate(profile.fps)} fps, qualidade ${profile.quality}, ${profile.detail} px)`, async () =>
@@ -114,7 +112,7 @@ export async function encodeFramePriority(source: string, dir: string, fit: FitM
 
   // Um clipe curto que já cabe conserva os quadros nativos e a melhor qualidade.
   if (seconds <= 3) {
-    const top = { fps: nativeFps, detail: SIZE, quality: MAX_QUALITY };
+    const top = { fps: nativeFps, detail: SIZE, quality: maxQuality };
     const sticker = await fullCandidate(top);
     if (sticker.length <= maxBytes) return result(sticker, top);
     if (metadataBytes > maxBytes - 2_000) return {};
@@ -174,30 +172,42 @@ export async function encodeFramePriority(source: string, dir: string, fit: FitM
 
   // Uma animação longa simples também pode caber intacta. Evitar explorar as
   // oito resoluções quando a melhor já passa na confirmação completa.
-  const top = { fps: nativeFps, detail: SIZE, quality: MAX_QUALITY };
+  const top = { fps: nativeFps, detail: SIZE, quality: maxQuality };
   if ((await sample(top)).bytes <= maxBytes * 1.15) {
     const complete = await fullCandidate(top);
     if (complete.length <= maxBytes) return result(complete, top);
   }
   if (metadataBytes > maxBytes - 2_000) return {};
 
-  // FPS é uma prioridade explícita; o SSIM só decide se a imagem é aceitável.
+  // Por padrão, explorar primeiro imagem q45+ e pelo menos 256 px antes de
+  // sacrificar detalhes para manter FPS. O modo fluidez abre toda a faixa já
+  // no primeiro passo. Um mínimo escolhido pelo usuário nunca é ultrapassado.
+  const preferred = Math.max(strictMinimum, Math.min(45, maxQuality));
+  const phases = priority === 'quality'
+    ? [{ minimum: preferred, details: DETAILS.filter(detail => detail >= 256) },
+      { minimum: strictMinimum, details: [...DETAILS] }]
+    : [{ minimum: strictMinimum, details: [...DETAILS] }];
+  for (const [phaseIndex, phase] of phases.entries()) {
   for (const fps of fpsLevels) {
-    const planned = await mapTwo(DETAILS, async (detail): Promise<Choice | undefined> => {
-      const lowProfile = { fps, detail, quality: MIN_QUALITY };
+    const floorQuality = phase.minimum;
+    const planned = await mapTwo(phase.details, async (detail): Promise<Choice | undefined> => {
+      const lowProfile = { fps, detail, quality: floorQuality };
       const low = await sample(lowProfile);
-      if (metadataBytes > maxBytes - 2_000 || low.bytes > maxBytes * 1.15) return;
+      const estimateCeiling = priority === 'quality' && phaseIndex === 0
+        ? maxBytes + Math.max(0, maxBytes - metadataBytes) * 0.03 : maxBytes * 1.15;
+      if (metadataBytes > maxBytes - 2_000 || low.bytes > estimateCeiling) return;
       let profile = lowProfile;
       let fitSample = low;
       let slope = 0.005;
       // Resolver a qualidade que cabe ANTES de comparar imagens. q0→q1 tem
       // uma curva própria; q25/q100 só são úteis quando q1 já cabe.
-      const firstProfile = { fps, detail, quality: 1 };
+      const firstProfile = { fps, detail, quality: Math.min(maxQuality, floorQuality + 1) };
       const first = await sample(firstProfile);
       if (first.bytes <= target()) {
         profile = firstProfile; fitSample = first;
         let upper: { profile: Profile; sample: Sample } | undefined;
-        for (const quality of [25, MAX_QUALITY]) {
+        for (const quality of [Math.min(maxQuality, Math.round(firstProfile.quality + (maxQuality - firstProfile.quality) / 3)), maxQuality]) {
+          if (quality <= profile.quality) continue;
           const candidate = { fps, detail, quality };
           const encoded = await sample(candidate);
           if (encoded.bytes > target()) { upper = { profile: candidate, sample: encoded }; break; }
@@ -236,7 +246,7 @@ export async function encodeFramePriority(source: string, dir: string, fit: FitM
     });
     if (metadataBytes > maxBytes - 2_000) return {};
     const choices = planned.filter((choice): choice is Choice => choice !== undefined)
-      .map(choice => ({ ...choice, revisions: 0, upperQuality: MAX_QUALITY + 1 }));
+      .map(choice => ({ ...choice, revisions: 0, upperQuality: maxQuality + 1 }));
     choices.sort((a, b) => b.score - a.score || b.detail - a.detail || b.quality - a.quality);
     const begunAttempts = attempts;
     let best: { profile: Profile; visual: VisualQuality; sticker: Buffer; score: number; upperQuality: number; slope: number } | undefined;
@@ -246,8 +256,8 @@ export async function encodeFramePriority(source: string, dir: string, fit: FitM
       const profile: Profile = { fps, detail: choice.detail, quality: choice.quality };
       const sticker = await fullCandidate(profile);
       if (sticker.length > maxBytes) {
-        if (profile.quality === MIN_QUALITY) continue;
-        const quality = choice.revisions > 0 ? MIN_QUALITY : Math.max(MIN_QUALITY,
+        if (profile.quality === floorQuality) continue;
+        const quality = choice.revisions > 0 ? floorQuality : Math.max(floorQuality,
           Math.min(profile.quality - 1, Math.floor(profile.quality +
             Math.log(Math.max(1, target() - metadataBytes) / Math.max(1, sticker.length - metadataBytes)) / choice.slope)));
         const adjusted = { ...profile, quality };
@@ -272,11 +282,11 @@ export async function encodeFramePriority(source: string, dir: string, fit: FitM
       // distante estourou. Depois, no máximo três arquivos completos estreitam
       // o intervalo com os tamanhos observados, guardando sempre o melhor que
       // já coube. O alvo amostrado de 99% não limita o arquivo confirmado.
-      for (let polish = 0; polish < polishBudget && profile.quality < MAX_QUALITY &&
+      for (let polish = 0; polish < polishBudget && profile.quality < maxQuality &&
         profile.quality + 1 < upperQuality && (profile.quality === 0 || sticker.length < maxBytes * 0.985); polish++) {
         const projected = profile.quality === 0 ? 1 : Math.floor(profile.quality +
           Math.log(Math.max(1, maxBytes - metadataBytes) / Math.max(1, sticker.length - metadataBytes)) / localSlope);
-        const quality = Math.min(MAX_QUALITY, upperQuality - 1, Math.max(profile.quality + 1, projected));
+        const quality = Math.min(maxQuality, upperQuality - 1, Math.max(profile.quality + 1, projected));
         const polishedProfile = { ...profile, quality };
         const polished = await fullCandidate(polishedProfile);
         localSlope = Math.max(0.005, Math.log(Math.max(1, polished.length - metadataBytes) /
@@ -286,8 +296,11 @@ export async function encodeFramePriority(source: string, dir: string, fit: FitM
         if (!measured.visual.accepted) break;
         sticker = polished; profile = polishedProfile; visual = measured.visual;
       }
-      return result(sticker, profile, visual);
+      const chosen = result(sticker, profile, visual);
+      if (chosen.compression && phaseIndex > 0) chosen.compression.recovery = true;
+      return chosen;
     }
+  }
   }
   return {};
 }

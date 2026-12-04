@@ -14,8 +14,10 @@ import { checkTools, ConversionError, ToolError } from '../src/ffmpeg.js';
 import { packName, publisher, PUBLIC_DIR, ROOT, SAIDA_DIR, TMP_DIR } from './lib/env.js';
 import { deleteSticker, ensureThumb, scanLibrary, stickerFiles, statItem } from './lib/library.js';
 import { cleanupUploads, createStickerFromUpload, createUploadFromRequest, getUpload, previewFile, type CreateOptions } from './lib/media.js';
+import { cleanupPairUploads, createPairUploadFromRequest, createStickerFromPair, type PairCreateOptions } from './lib/pair-media.js';
 import { HttpError, json, log, openBrowser, openPath, publicFile, readJson, safeStickerId, serveFile } from './lib/util.js';
 import { WhatsAppStudio } from './lib/whatsapp.js';
+import { addOperationLog, clearOperationLogs, readOperationLogs } from './lib/operation-log.js';
 
 // O libsignal (usado pelo Baileys) imprime chaves da sessão no console ao fechar.
 // Não deixamos esse conteúdo aparecer na janela do programa.
@@ -30,6 +32,7 @@ const appVersion = (JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'
 let tools = { checked: false, problems: [] as string[] };
 void checkTools().then(problems => {
   tools = { checked: true, problems };
+  addOperationLog('system', 'Verificação das ferramentas concluída.', { problems: problems.join(' ') || 'nenhum' }, problems.length ? 'warn' : 'info');
   if (problems.length) log(`atenção: ${problems.join(' ')}`);
 });
 
@@ -59,6 +62,18 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, path: st
 
   if (path === '/api/library' && method === 'GET') {
     json(res, 200, { items: await scanLibrary() });
+    return;
+  }
+
+  if (path === '/api/logs' && method === 'GET') {
+    const after = Number(url.searchParams.get('after') || 0);
+    if (!Number.isSafeInteger(after) || after < 0) throw new HttpError(400, 'Cursor do log inválido.');
+    json(res, 200, readOperationLogs(after));
+    return;
+  }
+  if (path === '/api/logs' && method === 'DELETE') {
+    clearOperationLogs();
+    json(res, 200, readOperationLogs());
     return;
   }
 
@@ -112,6 +127,24 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, path: st
     if (typeof body.mediaId !== 'string' || !body.mediaId) throw new HttpError(400, 'Envie o vídeo antes de criar a figurinha.');
     const result = await createStickerFromUpload(getUpload(body.mediaId), body);
     json(res, 201, result);
+    return;
+  }
+
+  if (path === '/api/pair/upload' && method === 'POST') {
+    const kind = url.searchParams.get('kind');
+    if (kind !== 'webp' && kind !== 'audio') throw new HttpError(400, 'Escolha WebP ou OGG para importar.');
+    const header = req.headers['x-file-name'];
+    let name = kind === 'webp' ? 'figurinha.webp' : 'audio.ogg';
+    if (typeof header === 'string') {
+      try { name = decodeURIComponent(header).slice(0, 200); }
+      catch { throw new HttpError(400, 'O nome do arquivo é inválido.'); }
+    }
+    json(res, 201, await createPairUploadFromRequest(req, name, kind));
+    return;
+  }
+
+  if (path === '/api/pair/create' && method === 'POST') {
+    json(res, 201, await createStickerFromPair(await readJson<PairCreateOptions>(req)));
     return;
   }
 
@@ -179,6 +212,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, path: st
 }
 
 function fail(res: ServerResponse, error: unknown): void {
+  addOperationLog('system', 'Uma operação não pôde ser concluída.', {
+    error: error instanceof Error ? error.message : String(error),
+    code: error && typeof error === 'object' && 'code' in error ? String(error.code) : 'HTTP',
+  }, 'error');
   if (res.headersSent) { res.end(); return; }
   if (error instanceof HttpError) { json(res, error.status, { error: error.message }); return; }
   if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOSPC') {
@@ -235,7 +272,7 @@ log('Para fechar: Ctrl+C nesta janela.');
 if (!process.env.ESTUDIO_NO_OPEN && !process.argv.includes('--no-open')) openBrowser(url);
 if (!process.argv.includes('--no-connect')) whatsapp.startIfAuto();
 
-const cleanupTimer = setInterval(() => { void cleanupUploads(); }, 30 * 60 * 1000);
+const cleanupTimer = setInterval(() => { void cleanupUploads(); void cleanupPairUploads(); }, 30 * 60 * 1000);
 cleanupTimer.unref();
 
 let closing = false;

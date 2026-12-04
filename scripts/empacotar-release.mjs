@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 const options = { ref: 'HEAD' };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--help') {
-    console.log('node scripts/empacotar-release.mjs --output <pasta> [--work <pasta>] [--ref HEAD] [--version 0.1.3]');
+    console.log('node scripts/empacotar-release.mjs --output <pasta> [--work <pasta>] [--ref HEAD] [--version X.Y.Z]');
     process.exit(0);
   }
   const key = { '--output': 'output', '--work': 'work', '--ref': 'ref', '--version': 'version' }[args[i]];

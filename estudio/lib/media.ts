@@ -14,11 +14,13 @@ import { extname, join } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createAnimatedStickerFromFile, MAX_SOUND_SECONDS } from '../../src/convert.js';
+import { normalizeAdvancedOptions } from '../../src/advanced.js';
 import { ConversionError, ffmpeg, probe, ToolError } from '../../src/ffmpeg.js';
 import { packName, publisher, TMP_DIR } from './env.js';
 import { saveSticker, statItem, type LibraryItem } from './library.js';
 import { creationMetadata } from './metadata.js';
 import { HttpError, log, slugify } from './util.js';
+import { addOperationLog } from './operation-log.js';
 
 export type UploadInfo = {
   id: string;
@@ -31,6 +33,9 @@ export type UploadInfo = {
   previewUrl: string;
   previewWidth?: number;
   previewHeight?: number;
+  sourceWidth?: number;
+  sourceHeight?: number;
+  sourceFps?: number;
 };
 
 export type Crop = { x: number; y: number; width: number; height: number };
@@ -122,6 +127,9 @@ async function finishUpload(id: string, dir: string, originalPath: string, origi
       width: previewInfo.width ?? info.width, height: previewInfo.height ?? info.height,
       hasAudio: info.hasAudio, bytes, previewUrl: `/api/media/${id}/preview`,
       previewWidth: previewInfo.width, previewHeight: previewInfo.height,
+      sourceWidth: Math.abs(info.rotation ?? 0) % 180 === 90 ? info.height : info.width,
+      sourceHeight: Math.abs(info.rotation ?? 0) % 180 === 90 ? info.width : info.height,
+      sourceFps: info.fps,
     };
   } catch (error) {
     uploads.delete(id);
@@ -140,6 +148,7 @@ export async function createUploadFromRequest(req: IncomingMessage, originalName
   const ext = fileExtension(originalName);
   const originalPath = join(dir, `entrada${ext}`);
   await mkdir(dir, { recursive: true });
+  addOperationLog('upload', 'Recebendo vídeo no computador.', { operation: id, name: originalName });
 
   let bytes = 0;
   try {
@@ -151,8 +160,15 @@ export async function createUploadFromRequest(req: IncomingMessage, originalName
     });
     await pipeline(req, counter, createWriteStream(originalPath));
     if (!bytes) throw new ConversionError('O arquivo veio vazio.', 'ARQUIVO-VAZIO');
-    return await finishUpload(id, dir, originalPath, originalName, bytes, ext);
+    addOperationLog('upload', 'Upload concluído. Analisando o vídeo e preparando a prévia.', { operation: id, bytes });
+    const result = await finishUpload(id, dir, originalPath, originalName, bytes, ext);
+    addOperationLog('upload', 'Vídeo pronto para editar.', { operation: id, bytes,
+      width: result.sourceWidth ?? 0, height: result.sourceHeight ?? 0, fps: result.sourceFps ?? 0,
+      seconds: result.durationSec ?? 0, hasAudio: result.hasAudio });
+    return result;
   } catch (error) {
+    addOperationLog('upload', 'O upload ou a preparação do vídeo falhou.', { operation: id,
+      error: error instanceof Error ? error.message : String(error) }, 'error');
     uploads.delete(id);
     await rm(dir, { recursive: true, force: true, maxRetries: 2 }).catch(() => {});
     throw error;
@@ -174,13 +190,13 @@ export function previewFile(id: string): string {
   return getUpload(id).previewPath;
 }
 
-export type CreateOptions = { start?: unknown; end?: unknown; fit?: unknown; crop?: Crop; name?: unknown; packName?: unknown; publisher?: unknown };
+export type CreateOptions = { start?: unknown; end?: unknown; fit?: unknown; crop?: Crop; name?: unknown; packName?: unknown; publisher?: unknown; advanced?: unknown };
 
 /** Corta, recorta e converte o trecho escolhido no editor. */
 export async function createStickerFromUpload(upload: Upload, options: CreateOptions): Promise<{
   item: LibraryItem;
   warning?: string;
-  compression: { attempts: number; samples?: number; maxDimension: number; quality: number; fps: number; stickerBytes: number; audioBytes: number; recovery?: boolean };
+  compression: { attempts: number; samples?: number; maxDimension: number; quality: number; fps: number; stickerBytes: number; audioBytes: number; recovery?: boolean; lossless?: boolean; autoAdjusted?: boolean };
 }> {
   if (!upload.info.hasAudio) throw new ConversionError('Esse vídeo não tem som. Escolha um vídeo com áudio.', 'SEM-SOM');
 
@@ -195,10 +211,23 @@ export async function createStickerFromUpload(upload: Upload, options: CreateOpt
   const meta = creationMetadata(options, { packName: packName(), publisher: publisher() });
   const requestedName = typeof options.name === 'string' ? options.name.trim() : '';
   const name = requestedName || upload.baseName || 'figurinha';
+  const advanced = normalizeAdvancedOptions(options.advanced);
+  const operation = randomBytes(4).toString('hex');
+  const begun = performance.now();
+  addOperationLog('conversion', 'Criando figurinha a partir do vídeo.', { operation, source: upload.name,
+    start, seconds: duration, fit, mode: advanced?.mode ?? 'auto', priority: advanced?.priority ?? 'quality',
+    options: JSON.stringify(advanced ?? {}), metadata: true });
 
   const converted = await createAnimatedStickerFromFile(upload.originalPath, {
     withAudio: true, fit, startSeconds: start, maxSeconds: duration, meta,
     framingCrop: crop, compression: 'balanced',
+    advanced,
+    onStepStart: step => addOperationLog('conversion', `Iniciando: ${step}.`, { operation }, 'debug'),
+    onStep: (step, ms) => addOperationLog('conversion', `Tempo da etapa: ${step}.`, { operation, elapsedMs: Math.round(ms) }, 'debug'),
+  }).catch((error: unknown) => {
+    addOperationLog('conversion', 'A conversão foi interrompida.', { operation,
+      elapsedMs: Math.round(performance.now() - begun), error: error instanceof Error ? error.message : String(error) }, 'error');
+    throw error;
   });
 
   if (!converted.audio) {
@@ -210,6 +239,13 @@ export async function createStickerFromUpload(upload: Upload, options: CreateOpt
   const id = await saveSticker(name, converted.sticker, converted.audio);
   const item = await statItem(id);
   if (!item) throw new Error('A figurinha foi gravada, mas não consegui lê-la de volta.');
+  addOperationLog('conversion', 'Figurinha criada e salva na biblioteca.', { operation, id,
+    elapsedMs: Math.round(performance.now() - begun), stickerBytes: converted.sticker.length,
+    audioBytes: converted.audio.length, frames: item.frames, durationMs: item.durationMs,
+    fps: converted.compression?.fps ?? 0, quality: converted.compression?.quality ?? 0,
+    detail: converted.compression?.detail ?? 512, attempts: converted.compression?.attempts ?? 1,
+    samples: converted.compression?.samples ?? 0, lossless: converted.compression?.lossless === true,
+    autoAdjusted: converted.compression?.autoAdjusted === true });
   return {
     item,
     warning: converted.audioSilent ? 'O trecho escolhido ficou em silêncio; a figurinha foi criada mesmo assim.' : undefined,
@@ -217,6 +253,8 @@ export async function createStickerFromUpload(upload: Upload, options: CreateOpt
       attempts: converted.compression?.attempts ?? 1,
       samples: converted.compression?.samples,
       recovery: converted.compression?.recovery,
+      lossless: converted.compression?.lossless,
+      autoAdjusted: converted.compression?.autoAdjusted,
       maxDimension: converted.compression?.detail ?? 512,
       quality: converted.compression?.quality ?? 100,
       fps: converted.compression?.fps ?? Math.min(60, upload.info.fps ?? 30),

@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, extname, resolve, sep } from 'node:path';
 import { spawn } from 'node:child_process';
 import { PUBLIC_DIR } from './env.js';
+import { addOperationLog, safeOperationText, type OperationCategory, type OperationDetails, type OperationLevel } from './operation-log.js';
 
 export class HttpError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -136,7 +137,9 @@ export function openBrowser(url: string): void {
   spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
 
-export function log(line: string): void {
+export function log(line: string, category: OperationCategory = 'system', details?: OperationDetails, level: OperationLevel = 'info'): void {
   const time = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  console.log(`[${time}] ${line}`);
+  const safe = safeOperationText(line);
+  console.log(`[${time}] ${safe}`);
+  addOperationLog(category, safe, details, level);
 }

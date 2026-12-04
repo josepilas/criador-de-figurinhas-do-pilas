@@ -36,6 +36,8 @@ jeito e usa sua conta do WhatsApp para enviá-la quando quiser.
 | **O nome e o autor** | Grava os textos na figurinha para aparecerem no WhatsApp. |
 | **O destino** | Envia para **Você mesmo** ou para um grupo da sua conta. |
 | **O vídeo** | Ajusta a compressão automaticamente para o resultado caber no limite. |
+| **Os controles avançados** | Define qualidade, FPS, dimensões de trabalho, compressão e áudio. |
+| **Um WebP + um OGG prontos** | Combina os arquivos preservando a imagem e ajustando a duração escolhida. |
 
 As figurinhas ficam numa biblioteca local para ver, ouvir e enviar novamente.
 A criação funciona mesmo com o WhatsApp desconectado.
@@ -134,6 +136,47 @@ basta executar `npm start`.
 5. **Clique em Criar figurinha.** Aguarde a conversão. O resultado fica salvo e
    selecionado na biblioteca. Clique na prévia para ver e ouvir antes de enviar.
 
+### Modo avançado
+
+Abra **Modo avançado** no editor para escolher o que acontece com a imagem e o som:
+
+| Controle | O que muda |
+| --- | --- |
+| **Automático: qualidade ou fluidez** | Qualidade é o padrão. Fluidez dá preferência a mais quadros por segundo. |
+| **Manual** | Usa a qualidade e os FPS escolhidos. Só ajusta para caber quando você autorizar. |
+| **Sem perda** | Usa WebP lossless, sem descarte pelo codec. O recorte e o redimensionamento escolhidos continuam valendo. |
+| **Entrada** | Mostra a resolução da fonte e permite redimensionar antes do processamento; zero mantém a origem. |
+| **Imagem de saída** | Define o conteúdo dentro da tela da figurinha; a tela final permanece em 512×512. |
+| **FPS, qualidade e esforço** | Controla fluidez, qualidade WebP de 0 a 100 e esforço do encoder. |
+| **Qualidade mínima** | Vazio usa a escolha automática. Um valor informado é um piso que o criador respeita. |
+| **Áudio** | Permite ajustar bitrate, canais e volume. |
+| **Tamanho máximo** | Define um orçamento menor, até o teto de 1 MB do perfil com som. |
+
+Um vídeo precisa ser convertido para WebP. **Sem perda** evita a compressão com
+perdas nessa conversão; não promete que um arquivo muito grande caiba no WhatsApp.
+No manual e no lossless, o criador informa quando o resultado não cabe, sem baixar
+a qualidade escondido.
+
+### WebP + OGG: use arquivos já preparados
+
+Escolha **WebP + OGG**, selecione a imagem e o áudio e escolha a prioridade:
+
+- **Priorizar a figurinha:** mantém toda a animação. Corta o áudio que sobra ou
+  completa com silêncio quando o som é menor, sem alterar o volume.
+- **Priorizar o áudio:** mantém o áudio inteiro e repete a animação até completar
+  sua duração. Uma figurinha de 20 s com áudio de 30 s vira 20 s + os primeiros
+  10 s da animação.
+
+Esse modo **não recomprime a imagem**. Se o WebP já serve e não precisa mudar de
+duração ou metadados, seus bytes são preservados. Para repetir ou cortar a
+animação, o criador reutiliza os quadros codificados e ajusta apenas a sequência
+e os tempos. A opção de manter nome e autor do arquivo vem marcada.
+
+Se o tamanho, as dimensões ou a composição dos quadros impedirem uma importação
+segura sem recodificar, o criador explica o problema. O áudio só é convertido
+quando precisa adequar formato ou duração; um OGG/Opus mono compatível já pronto
+pode ser mantido integralmente.
+
 ### Envie para você ou para um grupo
 
 Na seção **Conexão**, clique em **Conectar WhatsApp**. No celular, abra
@@ -148,6 +191,17 @@ Depois, selecione as figurinhas na biblioteca e escolha **Destino**:
 Clique em **Enviar** para confirmar o envio. Se o grupo não estiver mais
 disponível ou você não tiver permissão para enviar nele, escolha outro destino.
 
+### Log de atividades retrátil
+
+Clique em **Log de atividades** para abrir ou recolher o histórico. Ele registra
+upload, análise do vídeo, cada tentativa de conversão, qualidade/FPS escolhidos,
+tempo das etapas, tamanhos finais, importação do par, conexão, reconexões e envios.
+Os registros continuam sendo guardados enquanto o painel está fechado.
+
+O histórico fica na memória desta execução, limitado aos últimos 1.000 eventos.
+Use **Copiar** para guardar os detalhes de um problema e **Limpar** para começar
+uma nova conferência. Dados de autenticação são ocultados.
+
 ## Como funciona a compressão
 
 O tamanho do vídeo original e o tamanho da figurinha são coisas diferentes.
@@ -159,10 +213,10 @@ escolher a compressão. Depois gera a figurinha e confere o tamanho real do WebP
 incluindo o nome e o autor. Isso evita converter o vídeo inteiro várias vezes
 só para descobrir qual ajuste cabe.
 
-O objetivo é **comprimir só o necessário e preservar a fluidez**. A busca começa
-nos quadros por segundo da fonte, até 60 fps, e explora detalhes e qualidade nesse
-ritmo. Só reduz os FPS quando as alternativas com mais quadros não cabem com as
-verificações visuais aprovadas. Vídeos com poucos FPS não recebem quadros duplicados.
+O objetivo é **comprimir só o necessário, preservando a imagem**. O automático
+favorece detalhes e qualidade antes de insistir em muitos FPS com uma imagem
+degradada. A prioridade em fluidez continua disponível no modo avançado. Vídeos
+leves que já cabem usam qualidade 100 e os FPS da fonte, até 60 fps.
 
 O compressor compara estrutura, cores e saturação das amostras, incluindo uma
 análise de detalhes em 256 px. Confirma o tamanho do arquivo completo e tenta
@@ -186,6 +240,14 @@ no limite com as verificações de cores e estrutura aprovadas.
 | WebP animado com nome e autor | Até **1 MB** |
 | Áudio | **Ogg/Opus**, sincronizado com o trecho |
 | Trechos difíceis | Alternativas de detalhes, qualidade e quadros/s, com verificação visual nas amostras |
+
+Esses são os limites do **perfil com som deste aplicativo**. Para figurinhas
+comuns, a documentação oficial exige **512×512**, até **100 KB** para estáticas,
+**500 KB e 10 segundos** para animadas e pelo menos **8 ms por quadro**.
+O perfil experimental de 1 MB/30 s com som pode variar conforme a versão e o
+aparelho; não é um limite oficial universal de figurinhas.
+Fontes: [requisitos oficiais de figurinhas](https://github.com/WhatsApp/stickers/blob/main/Android/README.md#sticker-art-and-app-requirements)
+e [formatos de mídia da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/media).
 
 Vídeos com muito movimento ou ruído exigem mais compressão. Um trecho menor
 costuma preservar mais detalhes. O tempo de criação também depende do vídeo e
