@@ -2,6 +2,13 @@
   <img src="docs/banner.svg" alt="Criador de Figurinhas do Pilas — seu vídeo, sua figurinha, seu nome" width="100%">
 </p>
 
+> **Migração web em validação:** o destino é uma aplicação 100% no navegador em
+> [GitHub Pages](https://josepilas.github.io/figurinhas-pilas/). As provas de conceito
+> de WhatsApp e mídia são independentes do editor e ainda precisam cumprir os testes
+> reais de autenticação, grupos e envio sonoro. A migração completa não está declarada
+> concluída. Veja a [auditoria](docs/migracao-frontend/auditoria.md) e a
+> [arquitetura](docs/migracao-frontend/arquitetura.md).
+
 <p align="center">
   <strong>Transforme seus vídeos em figurinhas animadas com som.</strong><br>
   Escolha o trecho, ajuste o recorte, coloque seu nome e envie para o destino certo.
@@ -46,7 +53,7 @@ A criação funciona mesmo com o WhatsApp desconectado.
 
 ### Baixar a versão do seu sistema
 
-Na seção [Releases](https://github.com/josepilas/criador-de-figurinhas-do-pilas/releases),
+Na seção [Releases](https://github.com/josepilas/figurinhas-pilas/releases),
 baixe o ZIP de **Windows**, **macOS** ou **Linux** e extraia a pasta inteira antes
 de abrir o inicializador indicado abaixo. Os ZIPs incluem o aplicativo e seu
 inicializador; as ferramentas e dependências são preparadas na primeira abertura.

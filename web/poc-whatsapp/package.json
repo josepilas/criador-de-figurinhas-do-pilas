@@ -1,0 +1,22 @@
+{
+  "name": "figurinhas-pilas-whatsapp-poc",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite --host 127.0.0.1",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --experimental-strip-types --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@oxidezap/baileyrs": "0.4.1",
+    "@oxidezap/whatsapp-rust-bridge": "0.28.0",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@types/qrcode": "1.5.5",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}

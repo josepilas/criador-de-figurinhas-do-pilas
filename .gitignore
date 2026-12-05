@@ -13,6 +13,8 @@ estudio/config.json
 *.log
 *.tmp
 coverage/
+web-dist/
+web/**/dist/
 .DS_Store
 Thumbs.db
 .playwright-cli/

@@ -1,0 +1,56 @@
+name: Publicar provas de conceito web
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'scripts/build-pages.mjs'
+      - '.github/workflows/pages.yml'
+      - 'LICENSE'
+      - 'LICENSES/**'
+      - 'NOTICE'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/configure-pages@v5
+      - name: Preparar e construir POC WhatsApp
+        run: |
+          npm ci --prefix web/poc-whatsapp
+          npm run check --if-present --prefix web/poc-whatsapp
+          npm test --if-present --prefix web/poc-whatsapp
+          npm run build --prefix web/poc-whatsapp
+      - name: Preparar e construir POC de mídia
+        run: |
+          npm ci --prefix web/poc-media
+          npm run check --if-present --prefix web/poc-media
+          npm test --if-present --prefix web/poc-media
+          npm run build --prefix web/poc-media
+      - name: Montar e auditar arquivos estáticos
+        run: node scripts/build-pages.mjs
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web-dist
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

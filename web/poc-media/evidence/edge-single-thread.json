@@ -1,0 +1,359 @@
+{
+  "normal": {
+    "packages": {
+      "wrapper": "0.12.15",
+      "core": "0.12.10"
+    },
+    "capabilities": {
+      "version": "ffmpeg version 5.1.4 Copyright (c) 2000-2023 the FFmpeg developers",
+      "libwebp_anim": true,
+      "libopus": true,
+      "libx264": true,
+      "webp_anim_demuxer": false,
+      "ssim": true,
+      "signalstats": true,
+      "singleThread": true
+    },
+    "forcedCanvas": false,
+    "tests": [
+      {
+        "name": "Gerar MP4 H.264/AAC sintético no WASM",
+        "status": "passed",
+        "detail": {
+          "bytes": 33505
+        },
+        "seconds": 0.5827000000476837
+      },
+      {
+        "name": "Inspecionar o vídeo com ffprobe no WASM",
+        "status": "passed",
+        "detail": {
+          "reportedExitCode": -1,
+          "structuredOutputValid": true,
+          "programs": [],
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 320,
+              "height": 320,
+              "avg_frame_rate": "6/1"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "sample_rate": "44100",
+              "channels": 1,
+              "avg_frame_rate": "0/0"
+            }
+          ],
+          "format": {
+            "duration": "1.000000"
+          }
+        },
+        "seconds": 0.07439999997615815
+      },
+      {
+        "name": "Decodificar MP4 e criar WebP animado 512×512",
+        "status": "passed",
+        "detail": {
+          "width": 512,
+          "height": 512,
+          "frames": 6,
+          "durationMs": 999,
+          "frameDurations": [
+            166,
+            167,
+            167,
+            166,
+            167,
+            166
+          ],
+          "bytes": 57630
+        },
+        "seconds": 0.45780000001192095
+      },
+      {
+        "name": "Preparar OGG/Opus mono de 48 kHz",
+        "status": "passed",
+        "detail": {
+          "bytes": 9779,
+          "codec": "opus",
+          "channels": 1
+        },
+        "seconds": 0.08789999997615815
+      },
+      {
+        "name": "Criar WebP animado sem perdas",
+        "status": "passed",
+        "detail": {
+          "width": 512,
+          "height": 512,
+          "frames": 6,
+          "durationMs": 999,
+          "frameDurations": [
+            166,
+            167,
+            167,
+            166,
+            167,
+            166
+          ],
+          "bytes": 414708
+        },
+        "seconds": 2.9646000000238417
+      },
+      {
+        "name": "Ler todos os quadros do WebP pelo FFmpeg.wasm",
+        "status": "unsupported",
+        "detail": "Error: ied size\nConsider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options\nAfter avformat_find_stream_info() pos: 57630 bytes read:57630 seeks:0 frames:1\nInput #0, webp_pipe, from 'sticker.webp':\n  Duration: N/A, bitrate: N/A\n  Stream #0:0, 1, 1/25: Video: webp, none, 25 fps, 25 tbr, 25 tbn\nSuccessfully opened the file.\nParsing a group of options: output url native.rgba.\nApplying option vf (set video filters) with argument fps=6,format=rgba.\nApplying option frames:v (set the number of frames to output) with argument 6.\nApplying option f (force format) with argument rawvideo.\nSuccessfully parsed a group of options.\nOpening an output file: native.rgba.\nSetting default whitelist 'file,crypto,data'\nSuccessfully opened the file.\nStream mapping:\n  Stream #0:0 -> #0:0 (webp (native) -> rawvideo (native))\ncur_dts is invalid st:0 (0) [init:0 i_done:0 finish:0] (this is harmless if it occurs once at the start per stream)\nskipping unsupported chunk: ANIM\nskipping unsupported chunk: ANMF\nskipping unsupported chunk: ANMF\nskipping unsupported chunk: ANMF\nskipping unsupported chunk: ANMF\nskipping unsupported chunk: ANMF\nskipping unsupported chunk: ANMF\nimage data not found\nError while decoding stream #0:0: Invalid data found when processing input\ncur_dts is invalid st:0 (0) [init:0 i_done:0 finish:0] (this is harmless if it occurs once at the start per stream)\nCannot determine format of input stream 0:0 after EOF\nError marking filters as finished\nStatistics: 0 bytes written, 0 seeks, 0 writeouts\nStatistics: 57630 bytes read, 0 seeks\nConversion failed!\nAborted()",
+        "seconds": 0.005800000011920929
+      },
+      {
+        "name": "Ler o WebP animado pelo ImageDecoder no Worker",
+        "status": "passed",
+        "detail": {
+          "frames": 6,
+          "bytes": 6291456,
+          "frameDurations": [
+            166,
+            167,
+            167,
+            166,
+            167,
+            166
+          ]
+        },
+        "seconds": 0.0725
+      },
+      {
+        "name": "Alternativa sem ImageDecoder: quadros estáticos + composição Canvas",
+        "status": "passed",
+        "detail": {
+          "frames": 6,
+          "frameDurations": [
+            166,
+            167,
+            167,
+            166,
+            167,
+            166
+          ],
+          "differentPixelComponents": 0
+        },
+        "seconds": 0.16739999997615815
+      },
+      {
+        "name": "Medir SSIM/cor/saturação com quadros decodificados pelo navegador",
+        "status": "passed",
+        "detail": {
+          "structure": 0.998237,
+          "color": 0.98404,
+          "saturationReported": true
+        },
+        "seconds": 0.24889999997615814
+      },
+      {
+        "name": "Pixels do WebP lossless são idênticos ao RGB de referência",
+        "status": "passed",
+        "detail": {
+          "frames": 6,
+          "comparedBytes": 6291456,
+          "differentPixelComponents": 0
+        },
+        "seconds": 0.13830000001192094
+      }
+    ],
+    "remainingTemporaryFiles": [],
+    "seconds": 6.606400000035763,
+    "failed": false,
+    "fullNativeAnimatedDecode": false,
+    "page": {
+      "origin": "http://127.0.0.1:4463",
+      "crossOriginIsolated": false,
+      "sharedArrayBuffer": "undefined",
+      "mainThreadTicks": 129
+    }
+  },
+  "forcedCanvas": {
+    "packages": {
+      "wrapper": "0.12.15",
+      "core": "0.12.10"
+    },
+    "capabilities": {
+      "version": "ffmpeg version 5.1.4 Copyright (c) 2000-2023 the FFmpeg developers",
+      "libwebp_anim": true,
+      "libopus": true,
+      "libx264": true,
+      "webp_anim_demuxer": false,
+      "ssim": true,
+      "signalstats": true,
+      "singleThread": true
+    },
+    "forcedCanvas": true,
+    "tests": [
+      {
+        "name": "Gerar MP4 H.264/AAC sintético no WASM",
+        "status": "passed",
+        "detail": {
+          "bytes": 33505
+        },
+        "seconds": 0.38630000001192094
+      },
+      {
+        "name": "Inspecionar o vídeo com ffprobe no WASM",
+        "status": "passed",
+        "detail": {
+          "reportedExitCode": -1,
+          "structuredOutputValid": true,
+          "programs": [],
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 320,
+              "height": 320,
+              "avg_frame_rate": "6/1"
+            },
+            {
+              "codec_name": "aac",
+              "codec_type": "audio",
+              "sample_rate": "44100",
+              "channels": 1,
+              "avg_frame_rate": "0/0"
+            }
+          ],
+          "format": {
+            "duration": "1.000000"
+          }
+        },
+        "seconds": 0.08129999995231628
+      },
+      {
+        "name": "Decodificar MP4 e criar WebP animado 512×512",
+        "status": "passed",
+        "detail": {
+          "width": 512,
+          "height": 512,
+          "frames": 6,
+          "durationMs": 999,
+          "frameDurations": [
+            166,
+            167,
+            167,
+            166,
+            167,
+            166
+          ],
+          "bytes": 57630
+        },
+        "seconds": 0.45039999997615815
+      },
+      {
+        "name": "Preparar OGG/Opus mono de 48 kHz",
+        "status": "passed",
+        "detail": {
+          "bytes": 9779,
+          "codec": "opus",
+          "channels": 1
+        },
+        "seconds": 0.08220000004768371
+      },
+      {
+        "name": "Criar WebP animado sem perdas",
+        "status": "passed",
+        "detail": {
+          "width": 512,
+          "height": 512,
+          "frames": 6,
+          "durationMs": 999,
+          "frameDurations": [
+            166,
+            167,
+            167,
+            166,
+            167,
+            166
+          ],
+          "bytes": 414708
+        },
+        "seconds": 2.7970999999642374
+      },
+      {
+        "name": "Ler todos os quadros do WebP pelo FFmpeg.wasm",
+        "status": "unsupported",
+        "detail": "Error: ied size\nConsider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options\nAfter avformat_find_stream_info() pos: 57630 bytes read:57630 seeks:0 frames:1\nInput #0, webp_pipe, from 'sticker.webp':\n  Duration: N/A, bitrate: N/A\n  Stream #0:0, 1, 1/25: Video: webp, none, 25 fps, 25 tbr, 25 tbn\nSuccessfully opened the file.\nParsing a group of options: output url native.rgba.\nApplying option vf (set video filters) with argument fps=6,format=rgba.\nApplying option frames:v (set the number of frames to output) with argument 6.\nApplying option f (force format) with argument rawvideo.\nSuccessfully parsed a group of options.\nOpening an output file: native.rgba.\nSetting default whitelist 'file,crypto,data'\nSuccessfully opened the file.\nStream mapping:\n  Stream #0:0 -> #0:0 (webp (native) -> rawvideo (native))\ncur_dts is invalid st:0 (0) [init:0 i_done:0 finish:0] (this is harmless if it occurs once at the start per stream)\nskipping unsupported chunk: ANIM\nskipping unsupported chunk: ANMF\nskipping unsupported chunk: ANMF\nskipping unsupported chunk: ANMF\nskipping unsupported chunk: ANMF\nskipping unsupported chunk: ANMF\nskipping unsupported chunk: ANMF\nimage data not found\nError while decoding stream #0:0: Invalid data found when processing input\ncur_dts is invalid st:0 (0) [init:0 i_done:0 finish:0] (this is harmless if it occurs once at the start per stream)\nCannot determine format of input stream 0:0 after EOF\nError marking filters as finished\nStatistics: 0 bytes written, 0 seeks, 0 writeouts\nStatistics: 57630 bytes read, 0 seeks\nConversion failed!\nAborted()",
+        "seconds": 0.006300000011920929
+      },
+      {
+        "name": "Ler o WebP animado pelo ImageDecoder no Worker",
+        "status": "skipped",
+        "detail": "Alternativa Canvas selecionada para este teste.",
+        "seconds": 0
+      },
+      {
+        "name": "Alternativa sem ImageDecoder: quadros estáticos + composição Canvas",
+        "status": "passed",
+        "detail": {
+          "frames": 6,
+          "frameDurations": [
+            166,
+            167,
+            167,
+            166,
+            167,
+            166
+          ],
+          "differentPixelComponents": null
+        },
+        "seconds": 0.06039999997615814
+      },
+      {
+        "name": "Medir SSIM/cor/saturação com quadros decodificados pelo navegador",
+        "status": "passed",
+        "detail": {
+          "structure": 0.998237,
+          "color": 0.98404,
+          "saturationReported": true
+        },
+        "seconds": 0.17940000003576279
+      },
+      {
+        "name": "Pixels do WebP lossless são idênticos ao RGB de referência",
+        "status": "passed",
+        "detail": {
+          "frames": 6,
+          "comparedBytes": 6291456,
+          "differentPixelComponents": 0
+        },
+        "seconds": 0.10989999997615814
+      }
+    ],
+    "remainingTemporaryFiles": [],
+    "seconds": 5.736800000011921,
+    "failed": false,
+    "fullNativeAnimatedDecode": false,
+    "page": {
+      "origin": "http://127.0.0.1:4463",
+      "crossOriginIsolated": false,
+      "sharedArrayBuffer": "undefined",
+      "mainThreadTicks": 112
+    }
+  },
+  "cancellation": {
+    "remainingWorkers": 0,
+    "runEnabled": true
+  },
+  "network": {
+    "origins": [
+      "http://127.0.0.1:4463"
+    ],
+    "methods": [
+      "GET"
+    ],
+    "wasmContentType": "application/wasm",
+    "coop": null,
+    "coep": null
+  },
+  "pageErrors": []
+}

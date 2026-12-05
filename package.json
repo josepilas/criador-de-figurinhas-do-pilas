@@ -6,10 +6,10 @@
   "description": "Crie figurinhas animadas com som, personalize o nome e o autor e envie para você mesmo ou para um grupo do WhatsApp.",
   "author": "JOSÉ PILAS",
   "license": "MPL-2.0",
-  "homepage": "https://github.com/josepilas/criador-de-figurinhas-do-pilas#readme",
+  "homepage": "https://github.com/josepilas/figurinhas-pilas#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/josepilas/criador-de-figurinhas-do-pilas.git"
+    "url": "git+https://github.com/josepilas/figurinhas-pilas.git"
   },
   "engines": {
     "node": ">=22.12"

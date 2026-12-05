@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pilas — prova de mídia no navegador</title></head>
+<body><main>
+<h1>Prova de mídia 100% no navegador</h1>
+<p>Executa codecs de verdade em FFmpeg.wasm single-thread, em Worker. Nenhum cabeçalho COOP/COEP é necessário.</p>
+<p>Este é um diagnóstico independente do editor. Autenticação e envio WhatsApp precisam passar pela prova específica antes de a migração ser declarada viável.</p>
+<button id="run">Executar prova</button> <button id="cancel" disabled>Cancelar e liberar memória</button> <button id="download" disabled>Baixar relatório</button>
+<p><label><input id="forceCanvas" type="checkbox"> Exercitar a alternativa Canvas sem depender de ImageDecoder</label></p>
+<p id="status" role="status">Pronto. O core WebAssembly tem aproximadamente 31 MB.</p>
+<progress id="progress" max="1" value="0"></progress>
+<div id="results"></div><section id="previews"></section>
+<details><summary>Log técnico da execução</summary><pre id="log"></pre></details>
+<p>Feito por José Pilas · MPL 2.0 · FFmpeg.wasm e suas bibliotecas mantêm suas próprias licenças.</p>
+</main><script type="module" src="./src/main.ts"></script></body></html>

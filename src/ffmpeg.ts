@@ -3,17 +3,9 @@ import { execFile } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
-
-/**
- * Erro com mensagem pronta para mostrar ao usuário no WhatsApp. `code` é o código curto que aparece
- * na resposta ("erro TAMANHO") para quem cuida do bot achar o problema no registro de erros.
- */
-export class ConversionError extends Error {
-  constructor(message: string, readonly code = 'CONVERSAO') { super(message); }
-}
-
-/** Falha interna de uma ferramenta (FFmpeg/ffprobe). A mensagem é técnica, só para o log. */
-export class ToolError extends Error {}
+import { ConversionError, ToolError } from './errors.js';
+// Compatibilidade com os consumidores existentes, incluindo instanceof.
+export { ConversionError, ToolError } from './errors.js';
 
 const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE_PATH || 'ffprobe';

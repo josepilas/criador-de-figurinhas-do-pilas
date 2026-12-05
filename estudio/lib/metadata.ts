@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { ConversionError } from '../../src/ffmpeg.js';
+import { ConversionError } from '../../src/errors.js';
 import type { StickerMetadata } from '../../src/webp.js';
 
 export function creationMetadata(input: { packName?: unknown; publisher?: unknown }, defaults: StickerMetadata): StickerMetadata {

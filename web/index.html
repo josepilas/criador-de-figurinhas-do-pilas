@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Figurinhas do Pilas — validação da migração web</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <style>
+    :root{font-family:system-ui,sans-serif;color:#18342a;background:#f2f7f3;line-height:1.6}body{max-width:900px;margin:0 auto;padding:48px 24px}h1{font-size:clamp(2rem,5vw,3rem);line-height:1.15;letter-spacing:-.045em}h2{margin-top:0;font-size:1.25rem}.eyebrow{color:#177c4e;font-weight:700}header p{max-width:70ch}.notice{border-left:4px solid #ba7a1f;background:#fff6e5;padding:16px 20px;border-radius:8px;margin:28px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}.card{background:#fff;border:1px solid #d8e6dc;border-radius:16px;padding:24px;display:flex;flex-direction:column}.card p{flex:1}a{color:#086a41;font-weight:600}.button{background:#117c4c;border-radius:8px;color:white;padding:11px 16px;text-decoration:none;display:inline-block;align-self:flex-start}li{margin:.5rem 0}footer{margin-top:36px;font-size:.9rem;color:#52665c}code{overflow-wrap:anywhere}@media(prefers-color-scheme:dark){:root{color:#e0eee4;background:#101c16}.card{background:#192c22;border-color:#375240}.notice{background:#302517}.eyebrow,a{color:#8de3b5}.button{color:white}footer{color:#b6caba}}
+  </style>
+</head>
+<body>
+  <header><p class="eyebrow">JOSÉ PILAS · MPL 2.0</p><h1>Figurinhas do Pilas<br>no navegador</h1><p>Validação técnica da migração para uma aplicação executada inteiramente no navegador, com arquivos estáticos no GitHub Pages.</p></header>
+  <div class="notice"><strong>Provas de conceito — migração em validação.</strong> A conclusão depende de comprovar autenticação, grupos e envio real da figurinha sonora diretamente pelo navegador. Esta página registra os testes; o editor completo será integrado depois dessa validação.</div>
+  <main class="grid">
+    <section class="card"><h2>WhatsApp no navegador</h2><p>Inicialização WASM, conexão WebSocket direta, sessão local, QR Code, grupos e testes de envio de texto e de WebP com OGG/Opus.</p><a class="button" href="./poc-whatsapp/">Abrir prova de conceito</a></section>
+    <section class="card"><h2>Processamento de mídia</h2><p>Verificação real dos codecs, muxers, demuxers e filtros necessários ao editor, usando FFmpeg.wasm single-thread em Worker.</p><a class="button" href="./poc-media/">Testar processamento</a></section>
+  </main>
+  <section style="margin-top:32px"><h2>Critérios de validação</h2><ol><li>Testar o código publicado em HTTPS e registrar as limitações encontradas.</li><li>Manter credenciais na origem deste site e ocultá-las nos logs.</li><li>Comprovar upload e envio direto da mensagem sonora especial antes de declarar a migração concluída.</li></ol><p>O vínculo de uma conta de teste é iniciado apenas na página de WhatsApp. Clientes não oficiais podem ser desconectados ou restringidos pelo serviço. Dados no navegador podem ser acessados por scripts da mesma origem; proteja o dispositivo e a conta utilizada.</p></section>
+  <footer>Feito por <strong>JOSÉ PILAS</strong>. Autoria e créditos de origem preservados em <a href="https://github.com/josepilas/figurinhas-pilas/blob/main/NOTICE">NOTICE</a> · <a href="https://github.com/josepilas/figurinhas-pilas/tree/main/docs/migracao-frontend">Auditoria e evidências</a> · <a href="https://github.com/josepilas/figurinhas-pilas">Código-fonte</a></footer>
+</body>
+</html>

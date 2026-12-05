@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { ConversionError } from './ffmpeg.js';
+import { ConversionError } from './errors.js';
 import { inspectWebp, type WebpInfo } from './webp.js';
 
 type Chunk = { type: string; bytes: Buffer; payload: Buffer };
