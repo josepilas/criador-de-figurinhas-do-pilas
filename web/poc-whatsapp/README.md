@@ -1,76 +1,119 @@
 # Prova de conceito estática do WhatsApp
 
 Parte da migração do **Figurinhas do Pilas**, de **José Pilas**. Esta página é
-independente do editor e não declara a migração completa: os testes com conta,
-grupos e envio real são gates obrigatórios ainda dependentes de autenticação.
+independente do editor e não declara a migração completa. O usuário confirmou
+conexão no Brave e recebimento de texto em **Você mesmo**; os testes restantes de
+sessão, destinos e figurinha sonora continuam obrigatórios.
 
 ## Arquitetura
 
 - Interface estática TypeScript e QR Code renderizado localmente.
 - Worker de módulo com `@oxidezap/baileyrs/host` **0.4.1** e
   `@oxidezap/whatsapp-rust-bridge/host` **0.28.0**.
-- WASM publicado como arquivo estático da própria aplicação. Não precisa de
-  `SharedArrayBuffer`, COOP/COEP, filesystem, serviços Node ou ponte.
-- `WebSocket`, `fetch` e WebCrypto nativos. As instrumentações registram somente
+- WASM estático da própria aplicação, sem SharedArrayBuffer, COOP/COEP,
+  filesystem, serviço Node ou ponte.
+- WebSocket, fetch e WebCrypto nativos. A instrumentação registra somente
   host/caminho/status, sem mudar headers, TLS, Origin ou regras de CORS.
-- Sessão em IndexedDB; callbacks atômicos são executados em transações readwrite.
-  Falhas de leitura e commit são propagadas. Web Locks impedem duas instâncias
-  desta prova de escreverem uma sessão simultaneamente.
-- Reconexão limitada para uma conta já autenticada; código 515 permite reinício
-  após o pareamento. Desconectar preserva os dados. Apagar dados locais encerra
-  o Worker e remove somente a base desta prova.
+- Sessão em IndexedDB, callbacks atômicos em transações readwrite e falhas de
+  leitura/commit propagadas. Web Locks protegem contra duas abas simultâneas.
+- Reconexão limitada; código 515 permite reinício após pareamento. Desconectar
+  preserva os dados. Apagar dados locais remove somente a base desta prova.
 - Envio sonoro adapta o envelope **134 → 1 → 26 → 26** e o streamingSidecar do
-  projeto original para Uint8Array/WebCrypto. Nenhum envio é feito automaticamente.
+  projeto original para Uint8Array/WebCrypto. Nenhum envio é automático.
 
-## Evidências verificadas em 5 de dezembro de 2026
+## Evidências observadas pela automação em 5 de dezembro de 2026
 
-Teste em **Microsoft Edge real**, com dist servido como arquivos estáticos em
-localhost, sem headers especiais e com `crossOriginIsolated === false`:
+Testes em Microsoft Edge real, primeiro com dist estático em localhost, depois
+na [URL HTTPS do Pages](https://josepilas.github.io/figurinhas-pilas/poc-whatsapp/).
+Sem headers especiais e com `crossOriginIsolated === false`:
 
-| Gate | Resultado |
+| Operação | Resultado |
 | --- | --- |
 | Build TypeScript e Vite | Passou |
 | WASM inicializado no Worker | Passou |
 | WebSocket direto `wss://web.whatsapp.com/ws/chat` | Abriu |
-| Versão atual consultada no navegador na fonte oficial da Meta | HTTP 200, resposta CORS legível |
-| Noise/pareamento e QR real | QR gerado |
-| Conta de teste autenticada | Pendente de escanear QR |
-| Sessão autenticada após atualizar | Pendente de conta de teste |
-| Recuperação de grupos | Pendente de conta de teste |
-| Envio real de texto | Pendente de conta de teste e ação explícita |
-| Upload WebP/OGG, preflight CORS e figurinha sonora recebida | Pendente de conta de teste e ação explícita |
-| URL HTTPS do GitHub Pages | Validação separada necessária após publicar |
+| Versão consultada na fonte oficial da Meta | HTTP 200, resposta CORS legível |
+| Pareamento e QR real | QR gerado |
+| URL HTTPS publicada | WASM e QR real, sem requisições a localhost |
 
-O primeiro teste usou a versão padrão antiga do baileyrs e recebeu código 405.
-A consulta browser-native a `https://connect.facebook.net/en_US/sdk.js`, seguindo
-o parser de revisão de `whatsapp-rust`, encontrou `[2,3000,1057494323]` e o QR foi
-gerado. Se essa fonte estiver bloqueada por um bloqueador, há um fallback explícito
-para a revisão verificada `[2,3000,1056845507]` do aplicativo original. O fallback
-é registrado; sua validade futura não é garantida.
+O padrão antigo do baileyrs recebeu código 405. A consulta browser-native a
+`https://connect.facebook.net/en_US/sdk.js`, seguindo o parser de whatsapp-rust,
+encontrou `[2,3000,1057494323]` e permitiu gerar QR. Se a fonte estiver bloqueada,
+há fallback explícito para `[2,3000,1056845507]`, revisão verificada do aplicativo
+original. O fallback é registrado; sua validade futura não é garantida.
 
-**QR não equivale a conta conectada ou envio funcionando.** O próprio client
-upstream lista o preflight de upload de mídia como ainda não verificado com uma
-conta real; esta prova mantém esse gate aberto até medir a operação.
+## Confirmação humana posterior no Brave
 
-`window.pilasPocEvidence()` fornece apenas flags, contagens e versões para testes
-da página publicada. Nunca inclui QR, credenciais, chaves, nomes ou JIDs.
+O usuário informou que conectou no Brave e recebeu o texto de teste em Você
+mesmo. Também relatou grupos e contatos misturados. A automação não observou
+essa sessão nem o recebimento; esta evidência é atribuída ao relato do usuário.
+
+O seletor agora classifica pelo domínio JID, separa grupos e contatos, permite
+filtrar e preserva a seleção nas atualizações. A classificação e a interface
+foram verificadas com dados sintéticos; ainda falta conferir a lista real.
+
+| Operação real | Estado atual |
+| --- | --- |
+| Autenticação no Brave | Confirmada pelo usuário |
+| Texto recebido em Você mesmo | Confirmado pelo usuário; não comprova envio a grupo |
+| Grupos e contatos separados | Correção verificada com eventos sintéticos; aguarda conferência real |
+| Sessão autenticada após atualizar | Pendente de teste específico |
+| Upload WebP/OGG e CORS autenticado do CDN | Ainda sem evidência de teste autenticado |
+| Figurinha sonora e reprodução conjunta | Pendente de teste real no destinatário e aparelhos relevantes |
+| Desconectar preservando a sessão | Pendente de teste específico |
+| Apagar dados locais | Pendente; não equivale a revogar o aparelho no servidor |
+
+QR não comprova autenticação; texto não exercita upload. O client upstream também
+mantém o preflight de mídia como não verificado com conta real. A arquitetura
+completa e a migração continuam não concluídas.
+
+`window.pilasPocEvidence()` fornece somente flags, contagens e versões, sem QR,
+credenciais, chaves, nomes ou JIDs.
 
 ## Testes automatizados
 
-`npm test` executa dois testes de protocolo com valores sintéticos:
+`npm test` executa nove testes sintéticos: sete de classificação por JID,
+deduplicação, preservação de nomes, exclusão de status/broadcast/newsletters,
+ordenação e integridade das partições, além destes dois testes de protocolo:
 
-1. Sidecar WebCrypto confere byte a byte com a referência Node AES-CBC/HMAC do
-   projeto para arquivos menores, iguais e maiores que blocos de 64 KiB.
-2. O codec protobuf **realmente distribuído** reconhece e conserva os campos
+1. Sidecar WebCrypto confere byte a byte com a referência Node AES-CBC/HMAC para
+   arquivos menores, iguais e maiores que blocos de 64 KiB.
+2. O codec protobuf realmente distribuído reconhece e conserva os campos
    134/1/26/26 e o sidecar no roundtrip decode/encode.
 
-Isso não prova envio nem reprodução no celular. A bridge Rust decodifica antes
-de enviar: seu schema pinado já conhece `audioStickerMessage = 134` e
+O schema Rust pinado conhece `audioStickerMessage = 134` e
 `StickerMessage.audioMessage = 26`. Campos futuros desconhecidos não têm
-preservação genérica, portanto não se deve generalizar o resultado para qualquer
-envelope novo. É necessário validar também os outros dispositivos da conta.
+preservação genérica: este resultado não se aplica a qualquer envelope novo.
 
-## Build para os mantenedores
+A interface foi verificada em Edge isolado: filtros de grupos/contatos, seleção
+preservada após eventos, aviso ao voltar a Você mesmo pelo filtro, carregamento
+da amostra sem envio automático, substituição por arquivos manuais e layout
+móvel sem rolagem horizontal. Esses testes usam Worker simulado e não comprovam
+transporte ou recebimento de mídia.
+
+## Próximo teste real: sessão e figurinha sonora
+
+1. Atualize a página no navegador já conectado. A etapa de sessão recuperada só
+   conta quando uma nova página usa credenciais já registradas e conecta. O
+   reinício após o primeiro QR não conta como atualização da página.
+2. Clique em **Recuperar grupos reais** e confira **Somente grupos** e **Somente
+   contatos**. Mantenha **Você mesmo** para os envios autorizados de teste.
+3. Clique em **Carregar exemplo de 3 segundos**. A página valida o par sintético
+   WebP 512×512 + Opus mono e mostra as prévias, sem enviar nada.
+4. Clique em **Enviar figurinha sonora de teste**. Confira upload WebP, upload
+   OGG e transporte, além de animação e áudio reproduzindo juntos no WhatsApp.
+   Transporte concluído não prova reprodução no destinatário.
+5. Se falhar, copie o diagnóstico seguro. Não envie QR, chaves ou IndexedDB.
+   A investigação não utiliza proxy, backend ou relaxamento de CORS/TLS.
+
+Os arquivos públicos e seus hashes estão em
+[`public/samples/README.md`](public/samples/README.md).
+
+Esta interface de prova é temporária. A aplicação final reutilizará a interface
+original de `estudio/public/`: editor, timeline, recorte, modo avançado,
+biblioteca, prévias e log retrátil, conforme solicitado pelo usuário.
+
+## Build para mantenedores
 
 ```sh
 npm ci
@@ -78,32 +121,29 @@ npm test
 npm run build
 ```
 
-Publique o conteúdo de `dist/` como arquivos estáticos. `base: './'` e Workers ES
-mantêm WASM e scripts compatíveis com subpastas no GitHub Pages. Nenhuma instalação
-é exigida de quem acessa a página publicada. O comando `npm run preview` serve
-somente para desenvolvimento e teste do mantenedor, sem API ou bridge.
+Publique `dist/` como arquivos estáticos. `base: './'` e Workers ES mantêm WASM
+e scripts compatíveis com subpastas. Não há instalação para quem acessa a página.
+`npm run preview` serve somente ao desenvolvimento, sem API ou bridge.
 
 ## Segurança e privacidade
 
-Use conta e destino de teste. Dados de autenticação permanecem no IndexedDB do
-navegador; logs não capturam o protocolo bruto, QR, credenciais ou chaves.
-Aplicações executadas na mesma origem podem alcançar esse armazenamento: no
-GitHub Pages, outros projetos do mesmo usuário compartilham a origem. Este é um
-cliente não oficial e a conta pode sofrer desconexões ou restrições. Apagar os
-dados locais não promete revogar o aparelho no servidor; confira os aparelhos
-conectados no celular.
+Use conta e destino de teste. Autenticação permanece no IndexedDB; logs não
+capturam protocolo bruto, QR, credenciais ou chaves. O armazenamento é isolado
+por origem, não caminho: outros projetos em josepilas.github.io compartilham a
+origem. Use navegador confiável. Este cliente não oficial pode sofrer
+desconexões ou restrições. Apagar dados locais não promete revogar o aparelho no
+servidor; confira os aparelhos conectados no celular.
 
 ## Fontes auditadas
 
 - [baileyrs](https://github.com/oxidezap/baileyrs), commit
-  `27b85d1a3846d06347f2d047a6771bb1a0a5eff2` e pacote npm 0.4.1.
+  `27b85d1a3846d06347f2d047a6771bb1a0a5eff2`, npm 0.4.1.
 - [client](https://github.com/oxidezap/client), commit
-  `429db1a2ee734f929f5e88e195c38aa9b1669399`, especialmente `docs/web.md` e
-  o gate de upload em `docs/roadmap.md`.
+  `429db1a2ee734f929f5e88e195c38aa9b1669399`, docs/web.md e docs/roadmap.md.
 - [bridge](https://github.com/oxidezap/whatsapp-rust-bridge), pacote 0.28.0,
-  entrada `/host`, contrato de persistência e relay gerado.
-- [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), revisão dependente
+  entrada /host, persistência e relay gerado.
+- [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), revisão
   `d1e0791fa3722f9d1664cefc4b0d51beef104aa0`, protobuf e parser de versão.
 
-Projeto sob **MPL 2.0**, mantendo os créditos MIT de origem no repositório principal.
-baileyrs e bridge são dependências MIT; QRCode também mantém sua licença upstream.
+**MPL 2.0**, mantendo os créditos MIT de origem. Baileyrs, bridge e QRCode mantêm
+suas licenças upstream no artefato publicado.

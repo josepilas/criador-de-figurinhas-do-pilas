@@ -37,7 +37,7 @@ async function initialize(){
   initialized=true;log('WASM inicializado no Worker sem recursos de Node.js.');send('stage',{wasm:true});
   })();try{await initializePromise;}finally{initializePromise=undefined;}
 }
-async function connect(){
+async function connect(restoreAfterNavigation=false){
   if(phase!=='offline'){log('Conexão já está ativa ou sendo preparada.');return;}
   phase='connecting';desired=true;const current=++generation;
   try{
@@ -58,7 +58,7 @@ async function connect(){
   const auth=await createAuthenticationState(await storePromise);
   if(current!==generation)return;
   log('Estado de autenticação carregado.',{registered:auth.creds.registered});
-  const restoring=auth.creds.registered;
+  const restoring=restoreAfterNavigation&&auth.creds.registered;
   let version:[number,number,number];
   try{const found=await officialVersion();version=found.version;log('Versão obtida da fonte oficial da Meta.',{version,source:found.source});}
   catch(error){version=[2,3000,1056845507];log('Fonte oficial de versão indisponível; usando revisão verificada do aplicativo original.',{version,error:safeError(error)});}
@@ -71,7 +71,7 @@ async function connect(){
     if(update.connection==='open'){phase='open';retries=0;send('stage',{connected:true,...(restoring?{restored:true}:{})});}
     if(update.connection==='close'){
       phase='offline';const code=(update.lastDisconnect?.error as any)?.output?.statusCode??null;log('Conexão encerrada.',{code});
-      if(desired&&code!==401&&code!==440&&auth.creds.registered&&retries<6){const delay=code===515?500:Math.min(30000,1000*2**retries++);log('Reconexão agendada.',{delayMs:delay});reconnectTimer=setTimeout(()=>void connect().catch(error=>log('Reconexão falhou.',{error:safeError(error)})),delay);}
+      if(desired&&code!==401&&code!==440&&auth.creds.registered&&retries<6){const delay=code===515?500:Math.min(30000,1000*2**retries++);log('Reconexão agendada.',{delayMs:delay});reconnectTimer=setTimeout(()=>void connect(restoring).catch(error=>log('Reconexão falhou.',{error:safeError(error)})),delay);}
       else {releaseSessionLock(current);}
     }
   });
@@ -88,7 +88,7 @@ onmessage=async event=>{
   const {command,data}=event.data;
   try{
     if(command==='initialize')await initialize();
-    if(command==='connect')await connect();
+    if(command==='connect')await connect(data?.restoreAfterNavigation===true);
     if(command==='disconnect'){desired=false;generation++;clearTimeout(reconnectTimer);await socket?.end();socket=undefined;phase='offline';releaseSessionLock();send('connection','close');log('Conexão fechada; sessão local mantida.');}
     if(command==='groups'){
       if(!socket?.isLoggedIn)throw new Error('Conecte primeiro.');
@@ -112,4 +112,5 @@ onmessage=async event=>{
       await client.relayMessageBytes(jid,wire);send('stage',{sound:true});log('Figurinha sonora enviada pelo transporte direto.');
     }
   }catch(error){const message=safeError(error);log('Falha na operação.',{command,error:message});send('error',{command,message});}
+  finally{send('complete',{command});}
 };
