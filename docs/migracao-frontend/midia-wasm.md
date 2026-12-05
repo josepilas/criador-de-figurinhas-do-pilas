@@ -74,6 +74,28 @@ Dentro de `web/poc-media/`, `npm ci` e `npm run build` geram somente arquivos es
 
 O teste de caminho aninhado usa o mesmo build sob `/figurinhas-pilas/media/`. A publicação definitiva deve repetir a prova no endereço HTTPS do GitHub Pages.
 
+## Verificação da publicação HTTPS
+
+Em **5 de dezembro de 2026**, a prova foi executada no endereço público
+<https://josepilas.github.io/figurinhas-pilas/poc-media/>, pelo Edge/Chromium 158.
+A execução publicada levou **12,68 s**, incluindo o carregamento do core, e
+reproduziu os resultados de WebP animado, OGG/Opus, lossless, tempos dos quadros
+e SSIM da tabela. Na comparação lossless, os **6.291.456 bytes RGBA** novamente
+apresentaram **zero diferenças**. A alternativa Canvas também correspondeu ao
+ImageDecoder sem diferenças de pixels.
+
+O arquivo WASM respondeu **HTTP 200** com `application/wasm`. Foram observados
+somente sete pedidos **GET**, todos para os arquivos estáticos em
+`josepilas.github.io`; nenhum pedido para localhost, backend ou serviço de
+conversão. `crossOriginIsolated` permaneceu `false`, SharedArrayBuffer não estava
+disponível e não havia cabeçalhos COOP/COEP. Nenhum erro de JavaScript foi
+registrado na página.
+
+A limitação do demuxer `webp_anim` continuou sendo exibida como não suportada no
+core, com as alternativas de leitura do navegador aprovadas. Isso confirma a
+prova de processamento publicada, sem antecipar a conclusão da migração do
+editor ou da integração com o WhatsApp.
+
 ## Referências primárias
 
 - [Instalação oficial e Worker](https://ffmpegwasm.netlify.app/docs/getting-started/installation/)
